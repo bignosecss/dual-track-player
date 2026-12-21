@@ -35,4 +35,4 @@
 - `node docs/architecture/build-page.mjs --check`：exit 0（`index.html` 自包含且与源码同步）。
 - `node docs/architecture/check-page.mjs`：真实 headless Chrome 19 项交互检查全部通过（播放、暂停冻结、Auto / Light / Dark、reduced motion 初始与运行期、恢复动画）；本地与 CI `e2e` job 均运行。
 - `node docs/architecture/render.mjs`：产出 SVG、PNG @1x/@2x（light/dark）、MP4（light/dark）、GIF（light/dark）与 `exports/manifest.json`（`video: true`，`sourceHash` 与当前源码一致）。
-- `pnpm check`：lint + boundary + typecheck + 内核 146 个测试全绿。
+- `pnpm check`：lint + boundary + sanitize + typecheck + 内核 146 个测试与 demo 15 个单测全绿。

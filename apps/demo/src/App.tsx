@@ -221,8 +221,10 @@ function DemoWorkspace() {
     activeStall !== null || !isPlaying || snapshot.pendingVariant !== null
   // Kernel boundary (the kernel is frozen): a master `waiting` followed by pause
   // keeps `snapshot.buffering` true until the next playback. While paused the demo
-  // masks the flag so the panel never advertises buffering on a paused transport.
-  const displayBuffering = snapshot.status === "paused" ? false : snapshot.buffering
+  // masks the flag; a pending variant switch keeps `status` frozen at `paused`, so
+  // only mask when no switch is pending (the switch has its own buffering signal).
+  const bufferingMasked = snapshot.status === "paused" && snapshot.pendingVariant === null
+  const displayBuffering = bufferingMasked ? false : snapshot.buffering
   const driftTone = Math.abs(snapshot.group.drift) > 0.2 ? "warn" : "good"
 
   const handleSelectVariant = (id: string) => {
@@ -606,7 +608,7 @@ function DemoWorkspace() {
                 value={String(displayBuffering)}
                 tone={booleanTone(displayBuffering)}
                 display={<BooleanValue value={displayBuffering} />}
-                hint="master 卡顿"
+                hint={bufferingMasked ? "暂停时按显示语义掩码" : "master 卡顿"}
               />
               <MetricCard
                 label="followerBuffering"

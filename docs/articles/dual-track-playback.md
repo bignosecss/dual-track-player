@@ -258,7 +258,7 @@ export function planFollowerSync(
 | `heartbeat-on-demand` | 已装载变体时 `flushHeartbeat` 恰好产生一条 `heartbeat`，未装载时零条；`playedMs` 非负且不递减，位置在时长范围内 |
 | `media-config-bounds` | 音量在 `[0,1]`、速率在 `[0.25,4]`，`volumeLevel` 由音量与静音唯一决定，所有适配器与快照一致，follower 恒为静音 |
 
-模型之外的最后一层是真实 Chrome 的 Playwright 端到端测试（e2e）。属性测试验证的是规则模型，无法证明真实浏览器里的解码、自动播放策略、元素搬移与布局；e2e 在真实 Chrome 里覆盖关键用户流：完整版播放期间没有 seek storm；播完后 seek 回起点再点播放能让两轨一起重启；两种故障注入（卡住声音、卡住画面）的观测与恢复对表；变体切换时的 master 选举；调试面板与事件流；指针拖动进度条走 scrub 三段式（一次手势只产生一对 seeking/seeked）；画面卡顿期间暂停后恢复计时不会把画面偷偷拉起；声音卡顿期间暂停同样收口（`buffering` 不滞留）；指针在滑块外释放仍结束拖动；以及 375px 宽度下没有横向滚动、键盘可操作。内核包自身现有 146 个测试（8 个测试文件），其中 10 条 fast-check 同步属性测试每条 `numRuns: 120`、`seed: 20261206`，13 条 PBT 不变量随机场景 `numRuns: 200`、`seed: 20261104`；demo 另有 15 个单测（4 个测试文件：`demo-item`、`event-log`、`fault-injection`、`format`）；Playwright e2e 在真实 Chrome 上实际执行 10 条用例（`workers: 1`、`retries: 0`，无 skip），每条用例同时收集 `pageerror`、`console.error`、失败请求与 HTTP ≥ 400 并断言为空。
+模型之外的最后一层是真实 Chrome 的 Playwright 端到端测试（e2e）。属性测试验证的是规则模型，无法证明真实浏览器里的解码、自动播放策略、元素搬移与布局；e2e 在真实 Chrome 里覆盖关键用户流：完整版播放期间没有 seek storm；播完后 seek 回起点再点播放能让两轨一起重启；两种故障注入（卡住声音、卡住画面）的观测与恢复对表；变体切换时的 master 选举；调试面板与事件流；指针拖动进度条走 scrub 三段式（一次手势只产生一对 seeking/seeked）；画面卡顿期间暂停后恢复计时不会把画面偷偷拉起；声音卡顿期间暂停同样收口（demo 面板按显示语义掩码 `buffering`，内核位在下次 `playing` 清零）；指针在滑块外释放仍结束拖动；以及 375px 宽度下没有横向滚动、键盘可操作。内核包自身现有 146 个测试（8 个测试文件），其中 10 条 fast-check 同步属性测试每条 `numRuns: 120`、`seed: 20261206`，13 条 PBT 不变量随机场景 `numRuns: 200`、`seed: 20261104`；demo 另有 15 个单测（4 个测试文件：`demo-item`、`event-log`、`fault-injection`、`format`）；Playwright e2e 在真实 Chrome 上实际执行 10 条用例（`workers: 1`、`retries: 0`，无 skip），每条用例同时收集 `pageerror`、`console.error`、失败请求与 HTTP ≥ 400 并断言为空。
 
 ## 8. 验证了什么、没做什么，以及怎么上手
 

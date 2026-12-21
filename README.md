@@ -86,7 +86,7 @@ pnpm check:sanitize    # 全仓脱敏守卫：旧产品名不以明文出现在�
 pnpm check             # lint + boundary + sanitize + typecheck + test
 ```
 
-活架构图门禁（需要本机 Chrome 与 ffmpeg；产物在 `docs/architecture/exports/`，说明见 [docs/architecture/README.md](docs/architecture/README.md)）：
+活架构图门禁（`drawing.test.mjs` 需 node + ffmpeg，CI `checks` 已运行；`check-page.mjs` 需本机 Chrome，CI `e2e` 已运行；`render.mjs` 需本机 Chrome + ffmpeg 并会重写 `docs/architecture/exports/`，只在本地运行；说明见 [docs/architecture/README.md](docs/architecture/README.md)）：
 
 ```sh
 node --test docs/architecture/drawing.test.mjs    # 15 条：通用契约 + 项目不变量 + 导出新鲜度
@@ -134,7 +134,7 @@ React 绑定、事件流、续播与常驻元素等契约见 [packages/player/RE
 - [x] **M0–M2 内核**：headless 内核 + 输运同步规则（`planFollowerSync`、settling 守卫）+ 属性测试
 - [x] **M3 脱敏 demo**：[apps/demo](apps/demo/README.md) + 在线 <https://bignosecss.github.io/dual-track-player/>（合成素材、调试面板、事件流、故障注入、变体切换）
 - [x] **M4 文章**：[《双轨播放：当完整音频是主时钟，视频怎么跟》](docs/articles/dual-track-playback.md)
-- [x] **M5 Playwright e2e**：真实 Chrome 10 个用例（无 seek storm；播完后 seek + play 重启两轨；卡顿恢复；master 选举；scrub 拖动；两种卡顿中暂停不幽灵续播且 `buffering`/`followerBuffering` 收口；滑块外释放；375px 与键盘）
+- [x] **M5 Playwright e2e**：真实 Chrome 10 个用例（无 seek storm；播完后 seek + play 重启两轨；卡顿恢复；master 选举；scrub 拖动；两种卡顿中暂停不幽灵续播且健康度收口（暂停时 `buffering` 按显示语义掩码）；滑块外释放；375px 与键盘）
 - [x] **活架构图**：[docs/architecture/index.html](docs/architecture/index.html)（10 s 循环等距图 + SVG / PNG / MP4 / GIF 导出）
 
 ## License

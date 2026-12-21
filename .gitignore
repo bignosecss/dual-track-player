@@ -8,6 +8,7 @@ dist/
 .env.*
 !.env.example
 .vite/
+.vitest/
 coverage/
 playwright-report/
 test-results/

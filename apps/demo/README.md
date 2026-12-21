@@ -153,7 +153,7 @@ e2e 与验收依赖以下稳定的 `data-testid` / `data-value` 契约（数值�
 6. 375×812 响应式与键盘：`scrollWidth <= innerWidth + 1`；所有按钮有可访问名称；Tab 可聚焦播放按钮且有明显 focus 轮廓；Space / Enter 切换播放与暂停。
 7. 拖动进度条走 scrub 三段式：真实指针从约 20% 拖到 50%，事件流只新增一对 `seeking` / `seeked`（`scrubTo` 不产生内核事件），位置落到目标区间，播放继续且两轨对齐。
 8. 画面卡顿期间暂停：注入中点击暂停，恢复计时结束（提示消失）后音频与视频都保持暂停、视频时间冻结、`status=paused`、`followerBuffering=false`、`followerSettling=false`；再点播放两轨一起恢复对齐。
-9. 声音卡顿期间暂停：注入中点击暂停，`metric-buffering` 立即按显示语义为 `false`、画面同步暂停；恢复计时结束后音频与视频保持暂停、`status=paused`、`buffering=false`；再点播放两轨恢复且 `buffering=false`。
+9. 声音卡顿期间暂停：注入中点击暂停，`metric-buffering` 立即按显示语义为 `false`、画面同步暂停（内核 `buffering` 位在下次 `playing` 才清零；暂停时面板掩码并在指标 hint 标注「暂停时按显示语义掩码」）；恢复计时结束后音频与视频保持暂停、`status=paused`、`buffering=false`；再点播放两轨恢复且 `buffering=false`。
 10. 指针在滑块外释放：把指针拖到滑块下方视口外再松开，`setPointerCapture` 仍送达 `pointerup`，事件流只新增一对 `seeking` / `seeked`，位置落到目标区间，播放继续且两轨对齐。
 
 需要单独运行已构建产物的 e2e 时用 `pnpm --filter demo test:e2e`（不会先 build）。HTML 报告输出到 `apps/demo/playwright-report`，失败时的 trace/screenshot 在 `apps/demo/test-results`；两者已被 `.gitignore` 忽略，CI 在失败时上传。
@@ -163,7 +163,7 @@ e2e 与验收依赖以下稳定的 `data-testid` / `data-value` 契约（数值�
 - 故障注入只在元素与事件层模拟缓冲欠载，不模拟真实网络抖动、解码错误或浏览器缓冲策略。
 - 内核（冻结，未改）的顶层 `buffering` 位在 master `waiting` 后收到 pause 时不会自行清零；demo 仅在 `status=paused` 时把指标掩码为 `false`，下一次播放的 `playing` 事件会清零原值。e2e 第 9 条覆盖声音卡顿中暂停。
 - settling 守卫的置位瞬间与抑制路径（输运层 seek 置位 `followerSettling`、慢 seek 的恢复帧跳过被动对表、`seeked` 立即释放）由内核单测 `packages/player/src/media/group.test.ts`、属性测试 `follower-sync.property.test.ts` 与不变量 `follower-seek-settling` 证明；真实 Chrome e2e 观测的是恢复后的稳定态（`followerSettling=false`、`drift` 收敛、恢复窗口 follower 的 seek 有界）。
-- 视觉轨是 8s 循环，`drift` 以最短环形距离表示；demo 不实现 `syncMode: "continuous"` 的 playbackRate 微调。
+- 视觉轨是 8s 循环，`drift` 以最短环形距离表示；demo 也不实现设计预留的 continuous 同步模式（`PlayerOptions` 尚无 `syncMode` 选项）的 playbackRate 微调。
 - 素材重建依赖 macOS Swift/CoreText 与带 `libx264` / `aac` 的 ffmpeg；Linux 构建直接使用已入库的媒体产物。
 - e2e 仅在真实 Chrome 上验证（H.264/AAC 解码所需）；其他浏览器不在门禁范围内。
 
