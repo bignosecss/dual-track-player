@@ -66,7 +66,7 @@ node docs/architecture/check-page.mjs              # real-Chrome interaction che
 node docs/architecture/measure-text.mjs '[{"name":"…","value":"…"}]'  # measure label widths for LABELS[].w
 ```
 
-`render.mjs` needs node 22+, local Google Chrome (override with `CHROME_PATH`; standard macOS and Linux paths are probed, then PATH) and `ffmpeg` / `ffprobe` (`FFMPEG_PATH`, `FFPROBE_PATH`; auto-detected on macOS/Linux or PATH). `check-page.mjs` and `measure-text.mjs` need Chrome; the tests use `ffmpeg` / `ffprobe`. No npm dependencies. The diagram tests (`node --test docs/architecture/drawing.test.mjs`) run explicitly and in the CI checks job, which installs `ffmpeg`; `render.mjs` and `check-page.mjs` are not run in CI because they also need Chrome.
+`render.mjs` needs node 22+, local Google Chrome (override with `CHROME_PATH`; standard macOS and Linux paths are probed, then PATH) and `ffmpeg` / `ffprobe` (`FFMPEG_PATH`, `FFPROBE_PATH`; auto-detected on macOS/Linux or PATH). `check-page.mjs` and `measure-text.mjs` need Chrome; the tests use `ffmpeg` / `ffprobe`. No npm dependencies. The diagram tests (`node --test docs/architecture/drawing.test.mjs`) run explicitly and in the CI checks job, which installs `ffmpeg`; `check-page.mjs` runs in the CI e2e job (which installs Chrome); `render.mjs` stays local-only because it needs both Chrome and ffmpeg and rewrites the generated exports.
 
 ## Root README embed snippet
 
@@ -92,5 +92,5 @@ In the root `README.md` the interactive link points at the live page served from
 - [x] Loop seam: frame 0, `DURATION` and the last frame are byte-identical; reset runs in reverse reading order; `HOLD_TIME = 5.7` sits inside the hold.
 - [x] `index.html` is self-contained (no network references, inline module) and fresh (`build-page.mjs --check`); real-Chrome `check-page.mjs` passes plays / Pause / Auto·Light·Dark / reduced motion (initial and runtime) / resume.
 - [x] Exports: SVG (hold frame, no `data-theme`), PNG @1x and @2x for light and dark, MP4 (H.264 yuv420p, 1440×1080, 30 fps, 300 frames, 10 s, +faststart), GIF (960×676, 125 frames, ≤96 colours, loops forever), and `manifest.json` with `video: true` and the current source hash.
-- [x] `node --test docs/architecture/drawing.test.mjs` green (15 tests: 8 generic gates + 7 project invariants); `pnpm check` green (lint + boundary + typecheck + 146 kernel tests).
+- [x] `node --test docs/architecture/drawing.test.mjs` green (15 tests: 8 generic gates + 7 project invariants) in the CI checks job; `pnpm check` green (lint + boundary + sanitize + typecheck + 146 kernel tests + 15 demo tests); `check-page.mjs` also runs in the CI e2e job.
 - [x] Final light and dark hold PNGs were opened and checked: no clipping, correct depth order, dark top lightest, labels legible, parked pips visible, accent only on data.

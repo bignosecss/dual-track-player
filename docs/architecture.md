@@ -26,6 +26,7 @@ docs/architecture.md             本文件：仓库地图
 docs/articles/                   深度文章《双轨播放：当完整音频是主时钟，视频怎么跟》+ 配图
 docs/architecture/               活架构图：等距绘制、10 s 循环、交互页、门禁与导出（见该目录 README）
 scripts/check-boundary.mjs       内核边界守卫
+scripts/check-sanitize.mjs       全仓脱敏守卫（旧名以编码内嵌，扫描所有非忽略文本文件）
 .agents/notes/                   决策记录（implemented / proposed / archived / rejected）
 .agents/skills/                  pre-push-checks、code-review
 ```

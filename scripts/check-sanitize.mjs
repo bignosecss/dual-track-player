@@ -3,7 +3,8 @@
  * Repo-wide sanitization guard.
  *
  * The kernel boundary guard (`check-boundary.mjs`) only scans `packages/player`.
- * This gate scans every tracked text file in the repository for legacy product
+ * This gate scans every non-ignored text file in the repository (tracked and
+ * untracked, so local work before staging is covered too) for legacy product
  * names, so a name reintroduced in the demo, docs, CI or Agent Notes fails
  * `pnpm check` and CI. The banned names are stored base64-encoded so the public
  * tree never contains them as plain text; they are decoded at runtime.
@@ -46,12 +47,18 @@ const BINARY_EXTENSIONS = new Set([
   ".gz",
 ])
 
-const files = execFileSync("git", ["ls-files", "-z"], {
-  cwd: ROOT,
-  encoding: "utf8",
-})
-  .split("\0")
-  .filter(Boolean)
+function listFiles(extraArgs) {
+  return execFileSync("git", ["ls-files", "-z", ...extraArgs], {
+    cwd: ROOT,
+    encoding: "utf8",
+  })
+    .split("\0")
+    .filter(Boolean)
+}
+
+const files = [
+  ...new Set([...listFiles([]), ...listFiles(["--others", "--exclude-standard"])]),
+]
 
 const problems = []
 let scanned = 0
@@ -76,4 +83,4 @@ if (problems.length > 0) {
   for (const problem of problems) console.error(`  ${problem}`)
   process.exit(1)
 }
-console.log(`✓ sanitization check passed (${scanned} tracked text files scanned)`)
+console.log(`✓ sanitization check passed (${scanned} non-ignored text files scanned)`)

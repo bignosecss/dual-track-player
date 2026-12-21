@@ -4,9 +4,11 @@
 
 A framework-free headless player kernel for two-track playback — the complete audio is the single master clock, a muted looping video is its follower — built on one-way state flow, a pure transport-sync rule set, and property-based tests.
 
-> 状态：内核、脱敏 demo、深度文章与活架构图均已可用 —— 内核 `packages/player` 146 个测试 / 13 条 PBT 不变量，demo 15 个单测 + 8 个真实 Chrome e2e，架构图 15 条门禁。
+> 状态：内核、脱敏 demo、深度文章与活架构图均已可用 —— 内核 `packages/player` 146 个测试 / 13 条 PBT 不变量，demo 15 个单测 + 10 个真实 Chrome e2e，架构图 15 条门禁。
 
 **在线 demo**：<https://bignosecss.github.io/dual-track-player/> · **活架构图**：<https://bignosecss.github.io/dual-track-player/architecture/index.html> · **深度文章**：[docs/articles/dual-track-playback.md](docs/articles/dual-track-playback.md)
+
+**At a glance (English)** — A zero-dependency headless TypeScript kernel for two-track playback: the complete audio is the sole master clock and a muted looping video follows it through `masterTime % followerDuration` — transport-state sync, not A/V lip-sync. Ships with a sanitized live demo, a Chinese deep-dive [article](docs/articles/dual-track-playback.md) (English abstract below), a living isometric [architecture diagram](https://bignosecss.github.io/dual-track-player/architecture/index.html), 10 real-Chrome e2e cases, 10 fast-check sync properties and 13 PBT invariants. Repo history is sanitized and the kernel stays domain-free (`pnpm check:boundary`, `pnpm check:sanitize`).
 
 ## 它解决什么
 
@@ -66,7 +68,7 @@ apps/demo            Vite + React 脱敏 demo（合成素材、调试面板、�
 docs/                设计文档（design/）、深度文章（articles/）、活架构图（architecture/）
 .agents/notes/       决策记录（为什么、放弃了什么）
 .agents/skills/      可复用的 agent 流程（pre-push checks、code review）
-scripts/             边界守卫
+scripts/             边界守卫 + 全仓脱敏守卫
 ```
 
 ## 快速开始
@@ -76,11 +78,11 @@ pnpm install
 pnpm test              # 内核 146 个测试（含 fast-check 属性与不变量场景）+ demo 15 个单测
 pnpm dev:demo          # 本地 demo：http://127.0.0.1:5173/dual-track-player/
 pnpm build:demo        # 生产构建（base /dual-track-player/）→ apps/demo/dist
-pnpm test:e2e          # build + Playwright e2e（真实 Google Chrome，8 个用例）
+pnpm test:e2e          # build + Playwright e2e（真实 Google Chrome，10 个用例）
 pnpm typecheck
 pnpm lint
 pnpm check:boundary    # 内核保持业务无关
-pnpm check:sanitize    # 全仓脱敏守卫：旧产品名不以明文出现在任何 tracked 文件
+pnpm check:sanitize    # 全仓脱敏守卫：旧产品名不以明文出现在任何非忽略文件
 pnpm check             # lint + boundary + sanitize + typecheck + test
 ```
 
@@ -132,7 +134,7 @@ React 绑定、事件流、续播与常驻元素等契约见 [packages/player/RE
 - [x] **M0–M2 内核**：headless 内核 + 输运同步规则（`planFollowerSync`、settling 守卫）+ 属性测试
 - [x] **M3 脱敏 demo**：[apps/demo](apps/demo/README.md) + 在线 <https://bignosecss.github.io/dual-track-player/>（合成素材、调试面板、事件流、故障注入、变体切换）
 - [x] **M4 文章**：[《双轨播放：当完整音频是主时钟，视频怎么跟》](docs/articles/dual-track-playback.md)
-- [x] **M5 Playwright e2e**：真实 Chrome 8 个用例（无 seek storm；播完后 seek + play 重启两轨；卡顿恢复；master 选举；scrub 拖动；卡顿中暂停不幽灵续播；375px 与键盘）
+- [x] **M5 Playwright e2e**：真实 Chrome 10 个用例（无 seek storm；播完后 seek + play 重启两轨；卡顿恢复；master 选举；scrub 拖动；两种卡顿中暂停不幽灵续播且 `buffering`/`followerBuffering` 收口；滑块外释放；375px 与键盘）
 - [x] **活架构图**：[docs/architecture/index.html](docs/architecture/index.html)（10 s 循环等距图 + SVG / PNG / MP4 / GIF 导出）
 
 ## License

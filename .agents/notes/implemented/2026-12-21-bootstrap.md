@@ -12,7 +12,7 @@
 - 新仓库 `dual-track-player`（public，MIT），pnpm workspace：`packages/player` + `apps/demo` + `docs/`。
 - 脚手架采用此前 `media-lab` 归档时留下的 `harness-template`：`AGENTS.md` 常驻规则、`.agents/notes` 决策记录、`pre-push-checks` / `code-review` skills、oxlint、严格 tsconfig、GitHub Actions CI。
 - 内核以生产内核为骨架脱敏：包名 `dual-track-player`，三个导出面（core / react / testing）不变；注释里的内部 ADR 编号改写为 `docs/design/kernel.md §N` 的公开小节号（§1–§10 与原决策一一对应，§11–§12 为新增）。
-- 边界守卫重写为 `scripts/check-boundary.mjs`：禁止应用别名 / 耦合依赖 / 逃出包目录的相对导入 / 运行时依赖 / 业务标识符；旧产品名在整个包内（含注释）都禁止出现（名单以 base64 编码内嵌，运行时解码，公开仓库不出现明文）。另有 `scripts/check-sanitize.mjs` 用同一份编码名单扫描全部 tracked 文本文件（`pnpm check:sanitize`，接入 `pnpm check` 与 CI），任何文件重新引入旧名都会被门禁拦下。
+- 边界守卫重写为 `scripts/check-boundary.mjs`：禁止应用别名 / 耦合依赖 / 逃出包目录的相对导入 / 运行时依赖 / 业务标识符；旧产品名在整个包内（含注释）都禁止出现（名单以 base64 编码内嵌，运行时解码，公开仓库不出现明文）。另有 `scripts/check-sanitize.mjs` 用同一份编码名单扫描全部非忽略文本文件（tracked 与未跟踪；`pnpm check:sanitize`，接入 `pnpm check` 与 CI），任何文件重新引入旧名都会被门禁拦下。
 
 ## Why
 

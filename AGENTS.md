@@ -40,7 +40,7 @@ Run checks before pushing via [.agents/skills/pre-push-checks](.agents/skills/pr
 - **Transport rules stay pure.** Follower alignment decisions live in `packages/player/src/media/follower-sync.ts` (`planFollowerSync`); the group only reads elements into a snapshot and applies the returned command. No trigger may ever seek the master.
 - **`follower-canplay` never aligns.** Writing `currentTime` from a `canplay` handler starts a seek that fires the next `canplay` — an endless seek loop. Only explicit sync points, playback-recovery frames, and guarded forced alignment may seek the follower.
 - **The kernel stays domain-free.** No app imports, no backend field names, no UI/copy — `pnpm check:boundary` enforces it.
-- **Legacy product names never appear in plaintext.** Both guards store them base64-encoded (decoded at runtime); `pnpm check:sanitize` scans every tracked text file.
+- **Legacy product names never appear in plaintext.** Both guards store them base64-encoded (decoded at runtime); `pnpm check:sanitize` scans every non-ignored text file (tracked or untracked).
 - **One home per fact.** A decision lives once — in a doc or an Agent Note; elsewhere link, don't restate. Non-trivial changes carry an **Agent Note** in the same change ([.agents/notes/README.md](.agents/notes/README.md)).
 - Files end with exactly one trailing newline.
 

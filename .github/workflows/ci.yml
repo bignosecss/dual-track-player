@@ -65,6 +65,8 @@ jobs:
           sudo apt-get install -y google-chrome-stable
           google-chrome --version
       - run: pnpm test:e2e
+      - name: Architecture page interactive checks
+        run: node docs/architecture/check-page.mjs
       - name: Upload Playwright artifacts on failure
         if: failure()
         uses: actions/upload-artifact@v7
