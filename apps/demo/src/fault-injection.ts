@@ -14,6 +14,14 @@ export interface StallInjectorOptions {
   durationMs?: number
   resolveElement(target: StallTarget): StallElement | null
   onStateChange?(target: StallTarget | null): void
+  /**
+   * Whether the recovery timer should call `play()` on the injected element.
+   * The app passes a transport-intent check: if the user paused (or otherwise
+   * left `playing`) during the injection, recovery only restores the element's
+   * `paused` getter and listeners, so a muted follower is never resumed behind
+   * a paused status. Defaults to always resuming.
+   */
+  shouldResume?(): boolean
 }
 
 export interface StallInjector {
@@ -83,10 +91,12 @@ export function createStallInjector(options: StallInjectorOptions): StallInjecto
     active = null
     if (stall.timer !== null) clearTimeout(stall.timer)
     let playResult: Promise<void> | null = null
-    try {
-      playResult = stall.element.play()
-    } catch {
-      playResult = null
+    if (options.shouldResume?.() ?? true) {
+      try {
+        playResult = stall.element.play()
+      } catch {
+        playResult = null
+      }
     }
     removePauseGuards(stall.pauseGuards)
     restorePausedDescriptor(stall.element, stall.ownPausedDescriptor)

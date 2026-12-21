@@ -1,4 +1,12 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react"
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react"
 import type { PlayerSnapshot, PlayerStatus } from "dual-track-player"
 import {
   MediaSlot,
@@ -147,6 +155,10 @@ function DemoWorkspace() {
   const nextEventId = useRef(1)
   const stageRef = useRef<HTMLDivElement | null>(null)
   const injectorRef = useRef<StallInjector | null>(null)
+  const scrubbingRef = useRef(false)
+  const scrubMovedRef = useRef(false)
+  const scrubValueRef = useRef(0)
+  const scrubCleanupRef = useRef<(() => void) | null>(null)
 
   usePlayerEvents((record) => {
     const current = player.getSnapshot()
@@ -163,11 +175,21 @@ function DemoWorkspace() {
         return stageRef.current?.querySelector<HTMLMediaElement>(selector) ?? null
       },
       onStateChange: (target) => setActiveStall(target),
+      // If the transport was paused (or left `playing`) during the injection,
+      // recovery must not resume the frozen element behind a paused status.
+      shouldResume: () => player.getSnapshot().status === "playing",
     })
     injectorRef.current = injector
     return () => {
       injector.cancel()
       injectorRef.current = null
+    }
+  }, [player])
+
+  useEffect(() => {
+    return () => {
+      scrubCleanupRef.current?.()
+      scrubCleanupRef.current = null
     }
   }, [])
 
@@ -209,12 +231,56 @@ function DemoWorkspace() {
     injectorRef.current?.start(target)
   }
 
-  const handleSeek = (value: number) => {
+  const clampTime = (value: number): number =>
+    Math.min(Math.max(value, 0), duration)
+
+  /** Keyboard / programmatic `change` (no pointer session) keeps the direct seek path. */
+  const handleSeekInput = (event: ChangeEvent<HTMLInputElement>) => {
     if (duration <= 0) return
-    dispatch({
-      type: "seek",
-      time: Math.min(Math.max(value, 0), duration),
-    })
+    const time = clampTime(Number(event.currentTarget.value))
+    if (scrubbingRef.current) {
+      scrubMovedRef.current = true
+      scrubValueRef.current = time
+      dispatch({ type: "scrubTo", time })
+      return
+    }
+    dispatch({ type: "seek", time })
+  }
+
+  /** End a pointer-drag session: `scrubEnd` only when the value actually moved. */
+  const endScrub = (cancelled: boolean) => {
+    scrubCleanupRef.current?.()
+    scrubCleanupRef.current = null
+    if (!scrubbingRef.current) return
+    scrubbingRef.current = false
+    if (cancelled || !scrubMovedRef.current) {
+      dispatch({ type: "scrubCancel" })
+      return
+    }
+    dispatch({ type: "scrubEnd", time: scrubValueRef.current })
+  }
+
+  const handleSeekPointerDown = (event: ReactPointerEvent<HTMLInputElement>) => {
+    if (duration <= 0 || event.button !== 0) return
+    if (scrubbingRef.current) endScrub(true)
+    const input = event.currentTarget
+    const startValue = clampTime(Number(input.value))
+    scrubbingRef.current = true
+    scrubMovedRef.current = false
+    scrubValueRef.current = startValue
+    dispatch({ type: "scrubStart", time: startValue })
+    const onPointerEnd = (pointerEvent: PointerEvent) => {
+      endScrub(pointerEvent.type === "pointercancel")
+    }
+    const onBlur = () => endScrub(true)
+    window.addEventListener("pointerup", onPointerEnd, { once: true })
+    window.addEventListener("pointercancel", onPointerEnd, { once: true })
+    input.addEventListener("blur", onBlur, { once: true })
+    scrubCleanupRef.current = () => {
+      window.removeEventListener("pointerup", onPointerEnd)
+      window.removeEventListener("pointercancel", onPointerEnd)
+      input.removeEventListener("blur", onBlur)
+    }
   }
 
   return (
@@ -352,7 +418,8 @@ function DemoWorkspace() {
                 step={0.01}
                 value={currentTime}
                 disabled={duration <= 0}
-                onChange={(event) => handleSeek(Number(event.currentTarget.value))}
+                onPointerDown={handleSeekPointerDown}
+                onChange={handleSeekInput}
                 style={{ "--seek-progress": `${progressPercent}%` } as CSSProperties}
               />
 

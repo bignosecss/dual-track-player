@@ -31,9 +31,9 @@
 
 ## 3. 早期实现踩过的坑
 
-这一节只写有证据的机理：来自仓库里的设计文档、决策记录、测试用例，以及早期生产实现留下的代码与回归测试；不点名任何产品，也不补写无法证实的细节。这些坑基本都指向同一个教训：两条媒体元素的联动里，最危险的不是“没有同步”，而是“同步规则本身被浏览器的事件反馈重新触发”。
+这一节只写有证据的机理：来自仓库里的设计文档、决策记录与测试用例，以及早期生产实现的回归现象（早期生产代码库是私有的，不在本公开仓库；本文只做匿名转述，不引用其代码，也不补写无法证实的细节）。这些坑基本都指向同一个教训：两条媒体元素的联动里，最危险的不是“没有同步”，而是“同步规则本身被浏览器的事件反馈重新触发”。
 
-**在 `canplay` 里对齐引发寻址风暴。** `canplay` 是“可以开始播放”的就绪信号，它在每一次 seek 完成后都会再次触发。如果在它的处理函数里读取主时钟位置并写从轨的 `currentTime`，这次赋值会发起一次新的 seek，新 seek 完成后浏览器又送来下一个 `canplay`，于是形成寻址循环。此时从轨的 `currentTime` 几乎不向前推进，而音频主时钟还在正常走，用户看到的现象就是画面冻住、声音继续。仓库的设计文档 §11、同步规则的 Agent Note 以及 `packages/player/src/media/group.test.ts` 里“follower 的 canplay 永不对齐”的用例都记录并钉住了这条规则；早期生产实现的回归测试注释同样写明“重复的 `canplay` 过去会每次都重新对齐并 seek 从轨，每次 seek 又触发下一个 `canplay`，形成无尽循环”。
+**在 `canplay` 里对齐引发寻址风暴。** `canplay` 是“可以开始播放”的就绪信号，它在每一次 seek 完成后都会再次触发。如果在它的处理函数里读取主时钟位置并写从轨的 `currentTime`，这次赋值会发起一次新的 seek，新 seek 完成后浏览器又送来下一个 `canplay`，于是形成寻址循环。此时从轨的 `currentTime` 几乎不向前推进，而音频主时钟还在正常走，用户看到的现象就是画面冻住、声音继续。仓库的设计文档 §11、同步规则的 Agent Note 以及 `packages/player/src/media/group.test.ts` 里“follower 的 canplay 永不对齐”的用例都记录并钉住了这条规则；早期生产实现的回归测试也把这条钉成回归：重复的 `canplay` 过去会每次都重新对齐并 seek 从轨，每次 seek 又触发下一个 `canplay`，形成无尽循环。
 
 **慢 seek 后的第一帧 `playing` 把被动对表重新武装成周期循环。** 这是第二个更隐蔽的反馈环。输运层自己给从轨下了一次 seek，但目标位置尚未缓冲，浏览器会先报 `waiting` 或 `stalled`，等数据到了才姗姗来迟地送来一帧 `playing`。此时主时钟已经往前走了一段，从轨还停在旧目标附近，偏差超过 0.15s 阈值。如果在这一帧上立刻执行被动对表，就会再发起一次 seek；新 seek 又可能进入未缓冲区域，再次卡顿、再次恢复——被动对表就变成了周期性的对齐循环。设计文档 §11 与 Agent Note 把这条列为 settling 守卫的直接动机，`group.test.ts` 里“卡顿过的 seek：守卫保持到恢复的 `playing` 帧（该帧跳过对表），下一帧才可对表”就是对应回归。
 
@@ -152,7 +152,7 @@ export function planFollowerSync(
 
 为什么“简单加个节流或防抖”不是答案？因为寻址风暴的驱动力是事件闭环本身：只要 `canplay` 仍然会写 `currentTime`，它就会制造下一次 seek，而下一次 seek 必然制造下一个 `canplay`。节流只是把循环周期从“立刻”拉长到“每隔 N 毫秒一次”，画面会变成周期性地跳而不是冻住；防抖想等 `canplay` 安静下来再对齐，可只要每次 seek 都产生新的 `canplay`，安静的那一刻永远不会到来；如果在定时器里对齐，又等于重新引入了一个轮询对齐器，与事件驱动、有限次对齐的目标背道而驰。正确的做法是把 trigger 分类：显式同步点（起播、seek、`loadedmetadata`、重播）可以强制对齐；播放恢复帧（主时钟或 follower 重新进入 `playing`）可以按阈值被动对表；`follower-canplay` 永远不对齐。这样 `canplay` 再也不能产生 seek，事件闭环被从规则上切断。
 
-那 `canplay` 就什么都不做吗？也不是。从轨的 `play()` 可能因为起播被拒或被打断而失败，如果主时钟已经在播、从轨却停着，画面就会被永远晾着。因此在 `canplay` 里唯一允许的动作是：当主时钟在播、follower 已启动且确实处于暂停时，重试一次 `follower.play()`——**只重试播放，绝不 seek**。内核里对应的代码短得一眼能看完：
+那 `canplay` 就什么都不做吗？也不是。从轨的 `play()` 可能因为起播被拒或被打断而失败，如果主时钟已经在播、从轨却停着，画面就会被永远晾着。因此在 `canplay` 里唯一允许的动作是：当主时钟在播、follower 已启动且确实处于暂停时，重试一次 `follower.play()`——**只重试播放，绝不 seek**。内核里 `canplay` 的整个处理分支（包含这唯一允许的重试）短得一眼能看完：
 
 ```ts
 // packages/player/src/media/group.ts
@@ -169,6 +169,20 @@ export function planFollowerSync(
         // 任何一端就绪都要试一次起播：master 可能先于 follower 就绪，
         // "等两端 canplay"的要求由 tryStartMaster 内部统一判定。
         this.tryStartMaster()
+        if (!isMaster) {
+          // 但被拒/被打断的 follower.play() 不能把画面永远晾着：
+          // 只重试播放，绝不 seek（主时钟在播、follower 已启动却停着时）。
+          const master = this.masterAdapter()
+          if (
+            this.followerStarted &&
+            master &&
+            !master.paused &&
+            adapter.paused
+          ) {
+            adapter.play().catch(() => {})
+          }
+        }
+        return
 ```
 
 第二个反馈环是慢 seek 的自我重武装。输运层每写一次 follower 的 `currentTime`（正式 seek、位置落位、拖动预览、同步命令落位都算），就置位 `followerSettling`；这表示“我们自己下了一笔 seek，还没落定”。随后分两条路径释放守卫。第一条：如果这笔 seek 已经缓冲好，浏览器会以 `seeked` 结束而不发 `playing`，那么收到 `seeked` 时就立即释放守卫——否则守卫会永远卡在置位状态，因为根本没有 `playing` 事件来释放它。第二条：如果 seek 之后 follower 报过 `waiting` 或 `stalled`，说明观察到了卡顿，`followerStalledSinceSeek` 被置位，守卫保持到 follower 的下一个 `playing` 帧；那一帧在 `planFollowerSync` 里被 settling 抑制、跳过被动对表，随后内核才复位守卫，下一帧起才允许按 0.15s 阈值恢复对表。守卫在 load、pause、ended、error、`emptied` 以及换源时复位。
@@ -194,7 +208,7 @@ export function planFollowerSync(
 
 ![点击「让画面卡一下」恢复后的状态：followerBuffering=false、followerSettling=false、drift=-0.013 s、status=playing](assets/stall-recovery.png)
 
-图 4：画面卡顿恢复后的对表结果。恢复的 `playing` 帧跳过 settling 期并让 `followerBuffering` 回到 `false`，`followerSettling` 已释放，`drift` 收敛到 `-0.013 s`；画面轨的 `LOOP 3.90s` 重新跟随音频时间，事件流顶部可见 follower 的 `waiting` 与恢复的 `playing`。
+图 4：画面卡顿恢复后的对表结果。恢复的 `playing` 帧在守卫未置位时触发一次被动对表（`drift` 超过 0.15s 阈值 → 写入 follower seek 并短暂置位 `followerSettling`，这笔已缓冲的 seek 随后由 `seeked` 立即释放），`followerBuffering` 回到 `false`，`drift` 收敛到 `-0.013 s`；画面轨的 `LOOP 3.90s` 重新跟随音频时间，事件流顶部可见 follower 的 `waiting` 与恢复的 `playing`。
 
 ## 7. 属性测试：把规则变成可断言的性质
 
@@ -244,11 +258,11 @@ export function planFollowerSync(
 | `heartbeat-on-demand` | 已装载变体时 `flushHeartbeat` 恰好产生一条 `heartbeat`，未装载时零条；`playedMs` 非负且不递减，位置在时长范围内 |
 | `media-config-bounds` | 音量在 `[0,1]`、速率在 `[0.25,4]`，`volumeLevel` 由音量与静音唯一决定，所有适配器与快照一致，follower 恒为静音 |
 
-模型之外的最后一层是真实 Chrome 的 Playwright 端到端测试（e2e）。属性测试验证的是规则模型，无法证明真实浏览器里的解码、自动播放策略、元素搬移与布局；e2e 在真实 Chrome 里覆盖关键用户流：完整版播放期间没有 seek storm；播完后 seek 回起点再点播放能让两轨一起重启；两种故障注入（卡住声音、卡住画面）的观测与恢复对表；变体切换时的 master 选举；调试面板与事件流；以及 375px 宽度下没有横向滚动、键盘可操作。内核包自身现有 146 个测试（8 个测试文件），其中 10 条 fast-check 同步属性测试每条 `numRuns: 120`、`seed: 20261206`，13 条 PBT 不变量随机场景 `numRuns: 200`、`seed: 20261104`；demo 另有 14 个单测（4 个测试文件：`demo-item`、`event-log`、`fault-injection`、`format`）；Playwright e2e 在真实 Chrome 上实际执行 6 条用例（`workers: 1`、`retries: 0`，无 skip），每条用例同时收集 `pageerror`、`console.error`、失败请求与 HTTP ≥ 400 并断言为空。
+模型之外的最后一层是真实 Chrome 的 Playwright 端到端测试（e2e）。属性测试验证的是规则模型，无法证明真实浏览器里的解码、自动播放策略、元素搬移与布局；e2e 在真实 Chrome 里覆盖关键用户流：完整版播放期间没有 seek storm；播完后 seek 回起点再点播放能让两轨一起重启；两种故障注入（卡住声音、卡住画面）的观测与恢复对表；变体切换时的 master 选举；调试面板与事件流；指针拖动进度条走 scrub 三段式（一次手势只产生一对 seeking/seeked）；画面卡顿期间暂停后恢复计时不会把画面偷偷拉起；以及 375px 宽度下没有横向滚动、键盘可操作。内核包自身现有 146 个测试（8 个测试文件），其中 10 条 fast-check 同步属性测试每条 `numRuns: 120`、`seed: 20261206`，13 条 PBT 不变量随机场景 `numRuns: 200`、`seed: 20261104`；demo 另有 15 个单测（4 个测试文件：`demo-item`、`event-log`、`fault-injection`、`format`）；Playwright e2e 在真实 Chrome 上实际执行 8 条用例（`workers: 1`、`retries: 0`，无 skip），每条用例同时收集 `pageerror`、`console.error`、失败请求与 HTTP ≥ 400 并断言为空。
 
 ## 8. 验证了什么、没做什么，以及怎么上手
 
-现在可以把证据摊开来看。代码与文档在公开仓库 [bignosecss/dual-track-player](https://github.com/bignosecss/dual-track-player)，脱敏 demo 部署在 [https://bignosecss.github.io/dual-track-player/](https://bignosecss.github.io/dual-track-player/)，在线交互架构图部署在 [https://bignosecss.github.io/dual-track-player/architecture/index.html](https://bignosecss.github.io/dual-track-player/architecture/index.html)。仓库里也有一张自包含的活架构图页面 [`docs/architecture/index.html`](../architecture/index.html)，支持 Auto / Light / Dark 主题切换、暂停动画与 reduced motion；动画是 10 秒无缝循环的等距（isometric）图，在第 5.7 秒进入稳定的 hold 帧，导出文件位于 `docs/architecture/exports/`。
+现在可以把证据摊开来看。代码与文档在公开仓库 [bignosecss/dual-track-player](https://github.com/bignosecss/dual-track-player)，脱敏 demo 部署在 [https://bignosecss.github.io/dual-track-player/](https://bignosecss.github.io/dual-track-player/)，在线交互架构图部署在 [https://bignosecss.github.io/dual-track-player/architecture/index.html](https://bignosecss.github.io/dual-track-player/architecture/index.html)。仓库里也有一张自包含的活架构图页面 [`docs/architecture/index.html`](../architecture/index.html)，支持 Auto / Light / Dark 主题切换、暂停动画与 reduced motion；动画是 10 秒无缝循环的等距（isometric）图，hold 段为 5.4–7.7 秒（静态导出取第 5.7 秒那一帧），导出文件位于 `docs/architecture/exports/`。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../architecture/exports/dual-track-player-architecture-loop-dark.gif" />
@@ -265,11 +279,11 @@ export function planFollowerSync(
 
 图 7：375×812 移动视口下的完整版界面。页面宽度与视口一致（`scrollWidth=375`，无横向滚动），页头、播放舞台、播放/静音按钮、进度条与变体切换按窄屏重排；调试面板与故障注入区在下方继续滚动。
 
-验证清单上，`pnpm check`（lint + boundary + typecheck + test）全部通过：内核 146 个测试（8 个文件）中包含 10 条 fast-check 同步属性测试（每条 `numRuns: 120`、`seed: 20261206`）与 13 条 PBT 不变量（`numRuns: 200`、`seed: 20261104`，外加固定场景覆盖每条至少触发一次）；demo 14 个单测（4 个文件）通过；`pnpm test:e2e` 在真实 Chrome 上 6 条用例全部通过。架构图门禁里，`node --test docs/architecture/drawing.test.mjs` 15 条通过（8 条通用契约 + 7 条项目不变量），`node docs/architecture/build-page.mjs --check` 确认页面自包含且最新，`node docs/architecture/check-page.mjs` 通过 19 项真实 Chrome 交互检查，`node docs/architecture/render.mjs` 产出 SVG / PNG@1x@2x / MP4 / GIF 与 `exports/manifest.json`（`video: true`）。demo 的合成素材全部由 ffmpeg 合成并入库，完整版是 60.0s 音频主时钟加 8.0s 循环视觉轨（画面烧录帧号与秒数，肉眼可见 drift），剪辑版是 20.0s 单视频，三个媒体文件位于 `apps/demo/public/media/`，合计 1,703,019 bytes（约 1.62 MiB，低于 5 MB 上限）；`pnpm media:demo` 可在 macOS + ffmpeg 下重建。在线 demo 使用 Vite base `/dual-track-player/` 构建，避免子路径部署时资源 404；页面本身不依赖外部网络请求与第三方字体/音视频。
+验证清单上，`pnpm check`（lint + boundary + typecheck + test）全部通过：内核 146 个测试（8 个文件）中包含 10 条 fast-check 同步属性测试（每条 `numRuns: 120`、`seed: 20261206`）与 13 条 PBT 不变量（`numRuns: 200`、`seed: 20261104`，外加固定场景覆盖每条至少触发一次）；demo 15 个单测（4 个文件）通过；`pnpm test:e2e` 在真实 Chrome 上 8 条用例全部通过。架构图门禁里，`node --test docs/architecture/drawing.test.mjs` 15 条通过（8 条通用契约 + 7 条项目不变量），`node docs/architecture/build-page.mjs --check` 确认页面自包含且最新，`node docs/architecture/check-page.mjs` 通过 19 项真实 Chrome 交互检查，`node docs/architecture/render.mjs` 产出 SVG / PNG@1x@2x / MP4 / GIF 与 `exports/manifest.json`（`video: true`）。demo 的合成素材全部由脚本生成并入库（音轨与视频编码用 ffmpeg，烧录文字由 Swift/CoreText 逐帧渲染），完整版是 60.0s 音频主时钟加 8.0s 循环视觉轨（画面烧录帧号与秒数，肉眼可见 drift），剪辑版是 20.0s 单视频，三个媒体文件位于 `apps/demo/public/media/`，合计 1,703,019 bytes（约 1.62 MiB，低于 5 MB 上限）；`pnpm media:demo` 可在 macOS + Swift + ffmpeg 下重建。在线 demo 使用 Vite base `/dual-track-player/` 构建，避免子路径部署时资源 404；页面本身不依赖外部网络请求与第三方字体/音视频。
 
 脱敏 demo 本身是一个 Vite + React 的工作台，界面使用「完整版 / 剪辑版」两个变体标签，并有两个故障注入按钮「让声音卡一下」「让画面卡一下」；调试面板实时展示 `status`、`master`、`follower`、`drift`、`buffering`、`followerBuffering`、`followerSettling` 等字段以及事件流，方便把前文的每一条规则直接对上眼睛看到的现象。demo 以 `autoPlay: false` 启动，由用户点击播放，避免首屏就出现自动播放被拒的噪声。
 
-边界同样要说清楚。第一，属性测试验证的是规则模型，不验证真实解码器、网络抖动与浏览器编解码差异；`FakeMediaAdapter` 是内存模型，不是媒体引擎。第二，e2e 只在真实 Chrome 里覆盖关键流，不等于 Safari、Firefox 或所有移动设备的完整矩阵。第三，没有实现 `syncMode: "continuous"`、非循环 follower、超过两条轨的同步，也不做逐帧唇音同步；`resync` 事件在当前版本里不会产生。第四，内核包是 source-first 的（`exports` 直接指向 `src/*.ts`，没有发布构建步骤），目前没有发布到 npm，也没有打 release tag；`react` 是可选 peer 依赖，整个内核零运行时依赖。第五，demo 只做中文界面与合成素材，不含后端、登录、遥测上报与多语言切换。
+边界同样要说清楚。第一，属性测试验证的是规则模型，不验证真实解码器、网络抖动与浏览器编解码差异；`FakeMediaAdapter` 是内存模型，不是媒体引擎。第二，e2e 只在真实 Chrome 里覆盖关键流，不等于 Safari、Firefox 或所有移动设备的完整矩阵。第三，没有实现 `syncMode: "continuous"`、非循环 follower、超过两条轨的同步，也不做逐帧唇音同步；`resync` 事件在当前版本里不会产生。第四，内核包是 source-first 的（`exports` 直接指向 `src/*.ts`，没有发布构建步骤），目前没有发布到 npm，也没有打 release tag；`react` 是可选 peer 依赖，整个内核零运行时依赖。第五，demo 只做中文界面与合成素材，不含后端、登录、遥测上报与多语言切换。第六，settling 守卫的置位瞬间与抑制路径由内核单测 `group.test.ts`、属性测试与不变量 `follower-seek-settling` 证明；真实 Chrome e2e 观测的是恢复后的稳定态（`followerSettling=false`、`drift` 收敛、恢复窗口 follower 的 seek 有界），以及拖动与暂停等真实交互。
 
 本地运行只需要 Node 与 pnpm：
 
@@ -279,7 +293,7 @@ pnpm dev:demo            # 本地 demo：http://127.0.0.1:5173/dual-track-player
 pnpm check               # lint + 边界守卫 + typecheck + test
 pnpm build:demo          # 生产构建 → apps/demo/dist（base /dual-track-player/）
 pnpm test:e2e            # build + 真实 Chrome 的 Playwright e2e
-pnpm media:demo          # 重建合成素材（需 macOS + ffmpeg；产物已入库）
+pnpm media:demo          # 重建合成素材（需 macOS + Swift + ffmpeg；产物已入库）
 ```
 
 想继续读设计细节，可以从 [内核设计文档](../design/kernel.md) 的 §1–§12 开始：§5 是输运协议，§11 是 follower 同步规则与 settling 守卫，§12 是边界情况清单。字段级规格在 [`packages/player/src/types.ts`](../../packages/player/src/types.ts)，不变量清单在 [`packages/player/INVARIANTS.md`](../../packages/player/INVARIANTS.md)，决策记录在 [`.agents/notes/implemented/2026-12-21-follower-sync-and-settling-guard.md`](../../.agents/notes/implemented/2026-12-21-follower-sync-and-settling-guard.md)。如果你也在做“一个作品多种媒体组合共用一个播放器”的事情，我最想分享的经验只有一句：先把主时钟选举和事件触发的边界定死，再去调阈值；很多看似需要防抖的问题，其实是规则本身被事件反馈重新触发了。

@@ -4,7 +4,7 @@
 
 A framework-free headless player kernel for two-track playback — the complete audio is the single master clock, a muted looping video is its follower — built on one-way state flow, a pure transport-sync rule set, and property-based tests.
 
-> 状态：内核、脱敏 demo、深度文章与活架构图均已可用 —— 内核 `packages/player` 146 个测试 / 13 条 PBT 不变量，demo 14 个单测 + 6 个真实 Chrome e2e，架构图 15 条门禁。
+> 状态：内核、脱敏 demo、深度文章与活架构图均已可用 —— 内核 `packages/player` 146 个测试 / 13 条 PBT 不变量，demo 15 个单测 + 8 个真实 Chrome e2e，架构图 15 条门禁。
 
 ## 它解决什么
 
@@ -31,7 +31,13 @@ A framework-free headless player kernel for two-track playback — the complete 
 - 完整版：60s 合成音频是主时钟，8s 静音循环视觉轨按 `masterTime % 8` 跟随；画面烧录 `LOOP ss.ss` / `FRAME n`，肉眼就能对照音频时间看出 drift。
 - 剪辑版：20s 单视频同时提供画面、声音与时间轴；切换版本就是一次 master 选举（`master: audio → visual`）。
 - 调试面板：实时显示 `status / master / follower / drift / buffering / followerBuffering / followerSettling` 与事件流；「让声音卡一下」「让画面卡一下」是 demo 层的模拟卡顿，用来观察卡顿时标志与 drift 如何变化、恢复后如何对表。
-- 素材全部由 ffmpeg 合成并入库（`pnpm media:demo` 可重建），页面无外部网络请求、无 UI 库。
+- 素材全部由脚本合成并入库（ffmpeg 合成音轨与编码，Swift/CoreText 烧录画面文字；`pnpm media:demo` 可重建），页面无外部网络请求、无 UI 库。
+
+| 完整版播放中 | 「让画面卡一下」卡顿中 |
+| --- | --- |
+| ![完整版播放中：status=playing、master=audio、follower=visual、drift=+0.046 s，舞台画面烧录 LOOP 1.93s / FRAME 058](docs/articles/assets/complete-desktop.png) | ![「让画面卡一下」卡顿中：followerBuffering=true、buffering=false、drift=-0.745 s，画面冻结而音频继续](docs/articles/assets/stall-follower.png) |
+
+左：完整版正常播放（`status=playing`、`drift=+0.046 s`）。右：点击「让画面卡一下」约 0.84s 后的卡顿中状态 —— 画面轨 `followerBuffering=true`、顶层 `buffering=false`、`drift=-0.745 s`，声音继续而画面冻结；恢复帧触发被动对表把画面拉回阈值内。更多见[深度文章](docs/articles/dual-track-playback.md)。
 
 ## 活架构图
 
@@ -65,10 +71,10 @@ scripts/             边界守卫
 
 ```sh
 pnpm install
-pnpm test              # 内核 146 个测试（含 fast-check 属性与不变量场景）+ demo 14 个单测
+pnpm test              # 内核 146 个测试（含 fast-check 属性与不变量场景）+ demo 15 个单测
 pnpm dev:demo          # 本地 demo：http://127.0.0.1:5173/dual-track-player/
 pnpm build:demo        # 生产构建（base /dual-track-player/）→ apps/demo/dist
-pnpm test:e2e          # build + Playwright e2e（真实 Google Chrome，6 个用例）
+pnpm test:e2e          # build + Playwright e2e（真实 Google Chrome，8 个用例）
 pnpm typecheck
 pnpm lint
 pnpm check:boundary    # 内核保持业务无关
@@ -121,7 +127,7 @@ React 绑定、事件流、续播与常驻元素等契约见 [packages/player/RE
 - [x] **M0–M2 内核**：headless 内核 + 输运同步规则（`planFollowerSync`、settling 守卫）+ 属性测试
 - [x] **M3 脱敏 demo**：[apps/demo](apps/demo/README.md) + 在线 <https://bignosecss.github.io/dual-track-player/>（合成素材、调试面板、事件流、故障注入、变体切换）
 - [x] **M4 文章**：[《双轨播放：当完整音频是主时钟，视频怎么跟》](docs/articles/dual-track-playback.md)
-- [x] **M5 Playwright e2e**：真实 Chrome 6 个用例（无 seek storm；播完后 seek + play 重启两轨；卡顿恢复；master 选举；375px 与键盘）
+- [x] **M5 Playwright e2e**：真实 Chrome 8 个用例（无 seek storm；播完后 seek + play 重启两轨；卡顿恢复；master 选举；scrub 拖动；卡顿中暂停不幽灵续播；375px 与键盘）
 - [x] **活架构图**：[docs/architecture/index.html](docs/architecture/index.html)（10 s 循环等距图 + SVG / PNG / MP4 / GIF 导出）
 
 ## License

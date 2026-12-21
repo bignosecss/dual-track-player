@@ -73,6 +73,30 @@ describe("fault injection", () => {
     expect(states).toEqual(["visual", null])
   })
 
+  it("does not resume when the transport left playing during the injection", () => {
+    vi.useFakeTimers()
+    const element = new FakeMediaElement()
+    let transportPlaying = true
+    const injector = createStallInjector({
+      durationMs: 1400,
+      resolveElement: () => element,
+      shouldResume: () => transportPlaying,
+      onStateChange: () => {},
+    })
+
+    expect(injector.start("visual")).toBe(true)
+    expect(element.physicalPaused()).toBe(true)
+    expect(element.paused).toBe(false)
+
+    // The user pauses the transport mid-stall: recovery must not call play().
+    transportPlaying = false
+    vi.advanceTimersByTime(1400)
+    expect(element.playCalls).toBe(0)
+    expect(element.physicalPaused()).toBe(true)
+    expect(element.paused).toBe(true)
+    expect(injector.getActiveTarget()).toBeNull()
+  })
+
   it("cancels without resuming the underlying element", () => {
     vi.useFakeTimers()
     const element = new FakeMediaElement()

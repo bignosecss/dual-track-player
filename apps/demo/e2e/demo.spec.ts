@@ -500,4 +500,92 @@ test.describe("dual-track-player demo", () => {
     expect(finalLayout.scrollWidth).toBeLessThanOrEqual(finalLayout.innerWidth + 1)
     expect(errors).toEqual([])
   })
+
+  test("拖动进度条走 scrub 三段式：一次手势只产生一对 seeking/seeked 并恢复播放", async ({
+    page,
+  }) => {
+    const errors = trackErrors(page)
+    await openDemo(page)
+    await startCompletePlayback(page)
+    await page.waitForTimeout(800)
+    await waitForSettledDrift(page)
+
+    // The one-pair guarantee is about kernel transport events (the stream),
+    // not element-level `seeking` events fired by lightweight scrubTo previews.
+    const eventCount = (type: string) =>
+      page.locator(`[data-testid="event-row"][data-event-type="${type}"]`).count()
+    const beforeSeeking = await eventCount("seeking")
+    const beforeSeeked = await eventCount("seeked")
+
+    const slider = page.getByTestId("seek-slider")
+    const box = await slider.boundingBox()
+    expect(box).not.toBeNull()
+    if (!box) return
+    const y = box.y + box.height / 2
+    const xAt = (fraction: number) => box.x + box.width * fraction
+    await page.mouse.move(xAt(0.2), y)
+    await page.mouse.down()
+    await page.mouse.move(xAt(0.35), y, { steps: 6 })
+    await page.mouse.move(xAt(0.5), y, { steps: 6 })
+    await page.mouse.up()
+
+    await expect(page.getByTestId("metric-status")).toHaveAttribute("data-value", "playing")
+    await expect
+      .poll(async () => (await readTracks(page)).audio?.currentTime ?? 0, { timeout: 5000 })
+      .toBeGreaterThan(24)
+    await expect
+      .poll(async () => (await readTracks(page)).audio?.currentTime ?? 0, { timeout: 5000 })
+      .toBeLessThan(40)
+    await waitForSettledDrift(page)
+    const tracks = await readTracks(page)
+    expect(tracks.audio?.paused).toBe(false)
+    expect(tracks.video?.paused).toBe(false)
+    expect((await eventCount("seeking")) - beforeSeeking).toBe(1)
+    expect((await eventCount("seeked")) - beforeSeeked).toBe(1)
+    expect(errors).toEqual([])
+  })
+
+  test("画面卡顿期间暂停：恢复计时结束不会偷偷把画面拉起", async ({ page }) => {
+    const errors = trackErrors(page)
+    await openDemo(page)
+    await startCompletePlayback(page)
+    await waitForSettledDrift(page)
+
+    await page.getByTestId("btn-stall-visual").click()
+    await expect(page.getByTestId("metric-follower-buffering")).toHaveAttribute(
+      "data-value",
+      "true",
+    )
+    await expect(page.getByText("正在模拟画面卡顿")).toBeVisible()
+    await page.getByTestId("btn-play-toggle").click()
+    await expect(page.getByTestId("metric-status")).toHaveAttribute("data-value", "paused")
+    const pausedTracks = await readTracks(page)
+    expect(pausedTracks.audio?.paused).toBe(true)
+
+    // Synchronize on recovery completing (overlay gone), then let any resume settle.
+    await expect(page.getByText("正在模拟画面卡顿")).toBeHidden({ timeout: 5000 })
+    await page.waitForTimeout(250)
+    const afterRecovery = await readTracks(page)
+    expect(afterRecovery.audio?.paused).toBe(true)
+    expect(afterRecovery.video?.paused).toBe(true)
+    expect(
+      Math.abs(
+        (afterRecovery.video?.currentTime ?? 0) - (pausedTracks.video?.currentTime ?? 0),
+      ),
+    ).toBeLessThanOrEqual(0.05)
+    await expect(page.getByTestId("metric-status")).toHaveAttribute("data-value", "paused")
+
+    // The next explicit play brings both tracks back aligned. The follower is
+    // started from the master's `playing` event, so wait for it to resume.
+    await page.getByTestId("btn-play-toggle").click()
+    await expect(page.getByTestId("metric-status")).toHaveAttribute("data-value", "playing")
+    await expect
+      .poll(async () => (await readTracks(page)).video?.paused, { timeout: 3000 })
+      .toBe(false)
+    await waitForSettledDrift(page)
+    const resumed = await readTracks(page)
+    expect(resumed.audio?.paused).toBe(false)
+    expect(resumed.video?.paused).toBe(false)
+    expect(errors).toEqual([])
+  })
 })
