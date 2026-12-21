@@ -217,7 +217,8 @@ function DemoWorkspace() {
   const masterLabel = master || "—"
   const followerLabel = follower || "—"
   const playLabel = isPlaying ? "暂停" : snapshot.status === "ended" ? "从头播放" : "播放"
-  const stallDisabled = activeStall !== null || !isPlaying
+  const stallDisabled =
+    activeStall !== null || !isPlaying || snapshot.pendingVariant !== null
   const driftTone = Math.abs(snapshot.group.drift) > 0.2 ? "warn" : "good"
 
   const handleSelectVariant = (id: string) => {
@@ -227,7 +228,7 @@ function DemoWorkspace() {
   }
 
   const handleStall = (target: StallTarget) => {
-    if (!isPlaying || activeStall) return
+    if (!isPlaying || activeStall || snapshot.pendingVariant !== null) return
     injectorRef.current?.start(target)
   }
 
@@ -264,6 +265,13 @@ function DemoWorkspace() {
     if (duration <= 0 || event.button !== 0) return
     if (scrubbingRef.current) endScrub(true)
     const input = event.currentTarget
+    try {
+      // Capture the pointer so pointerup is delivered even when the button is
+      // released outside the window (otherwise the scrub session could stay open).
+      input.setPointerCapture(event.pointerId)
+    } catch {
+      // Capture is best-effort; the window listeners below still end normal drags.
+    }
     const startValue = clampTime(Number(input.value))
     scrubbingRef.current = true
     scrubMovedRef.current = false
@@ -281,6 +289,11 @@ function DemoWorkspace() {
       window.removeEventListener("pointercancel", onPointerEnd)
       input.removeEventListener("blur", onBlur)
     }
+  }
+
+  /** Keyboard input during a stuck pointer session cancels it before seeking. */
+  const handleSeekKeyDown = () => {
+    if (scrubbingRef.current) endScrub(true)
   }
 
   return (
@@ -420,6 +433,7 @@ function DemoWorkspace() {
                 disabled={duration <= 0}
                 onPointerDown={handleSeekPointerDown}
                 onChange={handleSeekInput}
+                onKeyDown={handleSeekKeyDown}
                 style={{ "--seek-progress": `${progressPercent}%` } as CSSProperties}
               />
 

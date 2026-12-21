@@ -104,14 +104,14 @@ apps/demo/
 
 - **画面卡（follower stall）**：在 `<video>` 上调用 `pause()` 制造真实冻结，同时用 capture 监听吞掉元素与 document 上随之而来的 `pause` 事件，并临时把该元素的 `paused` getter 固定为 `false`，随后派发 `waiting`。内核因此观察到与真实缓冲欠载一致的信号序列：`followerBuffering` 变 `true`、`drift` 随音频继续推进而增大、`status` 保持 `playing`。约 1.4s 后注入器调用 `play()` 并还原 getter 与监听；浏览器发出 `playing`，内核在恢复帧上按正常规则对表，把 `drift` 拉回阈值内。
 - **声音卡（master stall）**：对 `<audio>` 执行同一套操作，派发 `waiting` 使 `buffering` 变 `true`，但 `paused` 伪装为 `false` 且 `status` 保持 `playing`；follower 画面继续前进、`drift` 增大。恢复时 `play()` 触发 master 的 `playing`，内核重新对齐 follower。
-- 注入期间两个故障按钮禁用并显示「正在模拟…」提示，结束后自动恢复；重复点击不会叠加，且不会产生 seek 风暴。
-- **注入期间暂停**：恢复计时只在主时钟 `status` 仍为 `playing` 时调用 `play()`（`shouldResume`）；如果用户中途暂停（或离开 `playing`），恢复只还原 `paused` getter 与监听，画面/声音保持暂停，下一次显式播放再由内核起播协议重新对齐。
+- 注入期间两个故障按钮禁用并显示「正在模拟…」提示，结束后自动恢复；重复点击不会叠加，且不会产生 seek 风暴；变体切换等待提交（`pendingVariant` 非空）期间故障按钮同样禁用。
+- **注入期间暂停**：恢复计时只在主时钟 `status` 仍为 `playing` 时调用 `play()`（`shouldResume`）；如果用户中途暂停（或离开 `playing`），恢复只还原 `paused` getter 与监听、不调用 `play()`，并补发一次元素 `pause` 事件（注入时那一笔被吞掉了），让画面/声音保持暂停且 `followerBuffering` 等健康度标志收口；下一次显式播放再由内核起播协议重新对齐。
 
 之所以模拟：e2e 需要稳定、可重复地制造「卡顿 → 恢复」事件序列与观测窗口，真实网络或解码抖动不可控；这套序列与浏览器真实缓冲欠载时内核看到的事件一致（`pause` 被抑制、`paused` 仍为 `false`、`waiting` → `playing`）。
 
 ## 进度条与拖动预览
 
-`seek-slider` 的指针拖动走内核的三段式实时预览协议：`pointerdown` 发 `scrubStart`，拖动期间每个 `input` 发 `scrubTo`（轻量落位、不发内核 seek 事件），`pointerup` 发 `scrubEnd`（一次正式 seek 并按拖动前意图恢复）；按下未改变位置、`pointercancel` 或失焦发 `scrubCancel`。键盘方向键与程序化 `change`（如 e2e 的 `.fill()`）没有指针会话，直接 `seek`。一次拖动只产生一对内核 `seeking` / `seeked` 事件（e2e 第 7 条用例断言）。
+`seek-slider` 的指针拖动走内核的三段式实时预览协议：`pointerdown` 发 `scrubStart`，拖动期间每个 `input` 发 `scrubTo`（轻量落位、不发内核 seek 事件），`pointerup` 发 `scrubEnd`（一次正式 seek 并按拖动前意图恢复）；按下未改变位置、`pointercancel` 或失焦发 `scrubCancel`。键盘方向键与程序化 `change`（如 e2e 的 `.fill()`）没有指针会话，直接 `seek`。指针按下时调用 `setPointerCapture`，在窗口外释放也能收到 `pointerup`；滑块上的按键会先取消遗留的指针会话。一次拖动只产生一对内核 `seeking` / `seeked` 事件（e2e 第 7 条用例断言）。
 
 ## testid 契约
 
@@ -134,7 +134,7 @@ e2e 与验收依赖以下稳定的 `data-testid` / `data-value` 契约（数值�
 
 ## 部署
 
-- 生产构建固定 `base: "/dual-track-player/"`，由 `.github/workflows/pages.yml` 在 CI 于 `main` 上成功结束后（`workflow_run`，checkout 该次 CI 的 `head_sha`）或手工 `workflow_dispatch` 时构建 `apps/demo/dist` 并部署到 GitHub Pages：<https://bignosecss.github.io/dual-track-player/>。
+- 生产构建固定 `base: "/dual-track-player/"`，由 `.github/workflows/pages.yml` 在 CI 于 `main` 上由 push 触发并成功结束后（`workflow_run`，仅接受同仓库 `push` 事件；checkout 该次 CI 的 `head_sha`）或手工 `workflow_dispatch` 时构建 `apps/demo/dist` 并部署到 GitHub Pages：<https://bignosecss.github.io/dual-track-player/>。
 - Pages 需要维护者在仓库设置中把 Source 设为 GitHub Actions；工作流本身使用 `pages: write`、`id-token: write` 与 `pages` concurrency。
 - 页面不发起任何运行时外部请求；页头外链使用绝对 URL：GitHub 仓库、设计文章（GitHub blob）与活架构图（在线交互页 <https://bignosecss.github.io/dual-track-player/architecture/index.html>，由 Pages workflow 把自包含的 `docs/architecture/index.html` 复制到 `apps/demo/dist/architecture/` 一并部署）。
 - 架构图的 PNG / SVG / MP4 / GIF 导出留在 `docs/architecture/exports/`，不进入 demo 部署产物。
@@ -152,7 +152,7 @@ e2e 与验收依赖以下稳定的 `data-testid` / `data-value` 契约（数值�
 5. 变体切换：切到剪辑版后 `master=visual`、`follower` 为空、`video.src` 指向 `/dual-track-player/media/edited.mp4`、时长约 20s；切回完整版恢复 `audio` master 与 `visual` follower 且对齐；事件流出现 `variantchange` / `sourcechange`。
 6. 375×812 响应式与键盘：`scrollWidth <= innerWidth + 1`；所有按钮有可访问名称；Tab 可聚焦播放按钮且有明显 focus 轮廓；Space / Enter 切换播放与暂停。
 7. 拖动进度条走 scrub 三段式：真实指针从约 20% 拖到 50%，事件流只新增一对 `seeking` / `seeked`（`scrubTo` 不产生内核事件），位置落到目标区间，播放继续且两轨对齐。
-8. 画面卡顿期间暂停：注入中点击暂停，恢复计时结束（提示消失）后音频与视频都保持暂停、视频时间冻结、`status=paused`；再点播放两轨一起恢复对齐。
+8. 画面卡顿期间暂停：注入中点击暂停，恢复计时结束（提示消失）后音频与视频都保持暂停、视频时间冻结、`status=paused`、`followerBuffering=false`、`followerSettling=false`；再点播放两轨一起恢复对齐。
 
 需要单独运行已构建产物的 e2e 时用 `pnpm --filter demo test:e2e`（不会先 build）。HTML 报告输出到 `apps/demo/playwright-report`，失败时的 trace/screenshot 在 `apps/demo/test-results`；两者已被 `.gitignore` 忽略，CI 在失败时上传。
 

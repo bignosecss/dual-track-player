@@ -11,11 +11,15 @@ class FakeMediaElement extends EventTarget implements StallElement {
   pauseCalls = 0
   playCalls = 0
   waitingEvents = 0
+  pauseEvents = 0
 
   constructor() {
     super()
     this.addEventListener("waiting", () => {
       this.waitingEvents += 1
+    })
+    this.addEventListener("pause", () => {
+      this.pauseEvents += 1
     })
   }
 
@@ -69,6 +73,7 @@ describe("fault injection", () => {
     expect(element.playCalls).toBe(1)
     expect(element.physicalPaused()).toBe(false)
     expect(element.paused).toBe(false)
+    expect(element.pauseEvents).toBe(0)
     expect(injector.getActiveTarget()).toBeNull()
     expect(states).toEqual(["visual", null])
   })
@@ -88,12 +93,14 @@ describe("fault injection", () => {
     expect(element.physicalPaused()).toBe(true)
     expect(element.paused).toBe(false)
 
-    // The user pauses the transport mid-stall: recovery must not call play().
+    // The user pauses the transport mid-stall: recovery must not call play(),
+    // and it delivers the swallowed pause event so kernel health can settle.
     transportPlaying = false
     vi.advanceTimersByTime(1400)
     expect(element.playCalls).toBe(0)
     expect(element.physicalPaused()).toBe(true)
     expect(element.paused).toBe(true)
+    expect(element.pauseEvents).toBe(1)
     expect(injector.getActiveTarget()).toBeNull()
   })
 

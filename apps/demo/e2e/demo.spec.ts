@@ -147,12 +147,26 @@ test.describe("dual-track-player demo", () => {
     expect(audio.muted).toBe(false)
     expect(video.muted).toBe(true)
     expect(video.loop).toBe(true)
-    expect(audio.currentTime).toBeGreaterThan(2)
-    expect(video.currentTime).toBeGreaterThan(0)
-    expect(Math.abs(video.currentTime - (audio.currentTime % 8))).toBeLessThanOrEqual(0.3)
-
-    const drift = await signedMetric(page, "metric-drift")
-    expect(Math.abs(drift)).toBeLessThanOrEqual(0.2)
+    await expect
+      .poll(async () => (await readTracks(page)).audio?.currentTime ?? 0, { timeout: 5000 })
+      .toBeGreaterThan(2)
+    await expect
+      .poll(async () => (await readTracks(page)).video?.currentTime ?? 0, { timeout: 5000 })
+      .toBeGreaterThan(0)
+    await expect
+      .poll(
+        async () => {
+          const now = await readTracks(page)
+          return Math.abs(
+            (now.video?.currentTime ?? 0) - ((now.audio?.currentTime ?? 0) % 8),
+          )
+        },
+        { timeout: 5000 },
+      )
+      .toBeLessThanOrEqual(0.3)
+    await expect
+      .poll(async () => Math.abs(await signedMetric(page, "metric-drift")), { timeout: 5000 })
+      .toBeLessThanOrEqual(0.2)
     await expect(page.getByTestId("metric-master")).toHaveAttribute("data-value", "audio")
     await expect(page.getByTestId("metric-follower")).toHaveAttribute("data-value", "visual")
     await expect(page.getByTestId("metric-follower-settling")).toHaveAttribute(
@@ -577,6 +591,14 @@ test.describe("dual-track-player demo", () => {
       ),
     ).toBeLessThanOrEqual(0.05)
     await expect(page.getByTestId("metric-status")).toHaveAttribute("data-value", "paused")
+    await expect(page.getByTestId("metric-follower-buffering")).toHaveAttribute(
+      "data-value",
+      "false",
+    )
+    await expect(page.getByTestId("metric-follower-settling")).toHaveAttribute(
+      "data-value",
+      "false",
+    )
 
     // The next explicit play brings both tracks back aligned. The follower is
     // started from the master's `playing` event, so wait for it to resume.

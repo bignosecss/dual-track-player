@@ -90,17 +90,33 @@ export function createStallInjector(options: StallInjectorOptions): StallInjecto
     if (active !== stall) return
     active = null
     if (stall.timer !== null) clearTimeout(stall.timer)
+    const shouldResume = options.shouldResume?.() ?? true
     let playResult: Promise<void> | null = null
-    if (options.shouldResume?.() ?? true) {
+    if (shouldResume) {
       try {
         playResult = stall.element.play()
       } catch {
+        // Synchronous play() failure: the kernel still learns from media events.
         playResult = null
       }
     }
     removePauseGuards(stall.pauseGuards)
     restorePausedDescriptor(stall.element, stall.ownPausedDescriptor)
-    if (playResult) void playResult.catch(() => {})
+    if (shouldResume) {
+      if (playResult) {
+        // Rejections surface to the kernel as media events (blocked / error).
+        void playResult.catch(() => {})
+      }
+    } else {
+      // The element's own pause event was swallowed during the injection and the
+      // transport paused meanwhile; deliver it now so kernel health (e.g.
+      // followerBuffering) settles instead of staying frozen at the stall state.
+      try {
+        stall.element.dispatchEvent(new Event("pause"))
+      } catch {
+        // The transport is already paused; health clears on the next resume.
+      }
+    }
     options.onStateChange?.(null)
   }
 
