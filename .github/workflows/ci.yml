@@ -26,9 +26,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm check:boundary
+      - run: pnpm check:sanitize
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build:demo
+      - name: Architecture diagram tests (node + ffmpeg)
+        run: node --test docs/architecture/drawing.test.mjs
       - name: Audit dependencies (fail on critical)
         run: pnpm audit --prod --audit-level critical
 

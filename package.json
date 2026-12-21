@@ -18,7 +18,8 @@
     "test": "pnpm -r test",
     "lint": "oxlint",
     "check:boundary": "node scripts/check-boundary.mjs",
-    "check": "pnpm lint && pnpm check:boundary && pnpm typecheck && pnpm test"
+    "check:sanitize": "node scripts/check-sanitize.mjs",
+    "check": "pnpm lint && pnpm check:boundary && pnpm check:sanitize && pnpm typecheck && pnpm test"
   },
   "devDependencies": {
     "oxlint": "^1.12.0",

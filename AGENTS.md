@@ -10,7 +10,7 @@ apps/demo             Vite + React demo built on the kernel (sanitized, syntheti
 docs/                 design docs (`design/`), the article (`articles/`), the living architecture diagram (`architecture/`), docs standard
 .agents/notes/        decision records (implemented / proposed / archived / rejected)
 .agents/skills/       reusable agent workflows (pre-push checks, code review)
-scripts/              repository guards (boundary check)
+scripts/              repository guards (kernel boundary + repo-wide sanitization)
 ```
 
 ## Commands
@@ -25,8 +25,9 @@ pnpm test                # vitest across all packages
 pnpm typecheck           # tsc --noEmit across all packages
 pnpm lint                # oxlint across the repo
 pnpm check:boundary      # the kernel stays free of app-level imports and business identifiers
-pnpm check               # lint + boundary + typecheck + test
-node --test docs/architecture/drawing.test.mjs   # architecture diagram tests (node + ffmpeg; check-page/render also need Chrome — see docs/architecture/README.md)
+pnpm check:sanitize      # repo-wide guard: legacy product names never appear in plaintext
+pnpm check               # lint + boundary + sanitize + typecheck + test
+node --test docs/architecture/drawing.test.mjs   # architecture diagram tests (node + ffmpeg; also run in CI; check-page/render also need Chrome — see docs/architecture/README.md)
 ```
 
 Run checks before pushing via [.agents/skills/pre-push-checks](.agents/skills/pre-push-checks/SKILL.md); report only the commands you ran.
@@ -39,6 +40,7 @@ Run checks before pushing via [.agents/skills/pre-push-checks](.agents/skills/pr
 - **Transport rules stay pure.** Follower alignment decisions live in `packages/player/src/media/follower-sync.ts` (`planFollowerSync`); the group only reads elements into a snapshot and applies the returned command. No trigger may ever seek the master.
 - **`follower-canplay` never aligns.** Writing `currentTime` from a `canplay` handler starts a seek that fires the next `canplay` — an endless seek loop. Only explicit sync points, playback-recovery frames, and guarded forced alignment may seek the follower.
 - **The kernel stays domain-free.** No app imports, no backend field names, no UI/copy — `pnpm check:boundary` enforces it.
+- **Legacy product names never appear in plaintext.** Both guards store them base64-encoded (decoded at runtime); `pnpm check:sanitize` scans every tracked text file.
 - **One home per fact.** A decision lives once — in a doc or an Agent Note; elsewhere link, don't restate. Non-trivial changes carry an **Agent Note** in the same change ([.agents/notes/README.md](.agents/notes/README.md)).
 - Files end with exactly one trailing newline.
 
