@@ -531,6 +531,9 @@ test.describe("dual-track-player demo", () => {
 
     await expect(page.getByTestId("metric-status")).toHaveAttribute("data-value", "playing")
     await expect
+      .poll(async () => (await readTracks(page)).video?.paused, { timeout: 3000 })
+      .toBe(false)
+    await expect
       .poll(async () => (await readTracks(page)).audio?.currentTime ?? 0, { timeout: 5000 })
       .toBeGreaterThan(24)
     await expect
