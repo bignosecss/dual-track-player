@@ -81,6 +81,8 @@ Paste this block into the root `README.md` (English, matching the root README); 
 [Interactive diagram](docs/architecture/index.html) · [MP4 (light)](docs/architecture/exports/dual-track-player-architecture-light.mp4) · [MP4 (dark)](docs/architecture/exports/dual-track-player-architecture-dark.mp4) · [Architecture notes](docs/architecture/README.md)
 ```
 
+In the root `README.md` the interactive link points at the live page served from Pages (`https://bignosecss.github.io/dual-track-player/architecture/index.html`) with the repo page kept as the source link. The Pages workflow copies the self-contained `index.html` into `apps/demo/dist/architecture/`; the rest of `docs/architecture/` (exports, kit, README) stays in the repository.
+
 ## Verification
 
 - [x] Every part maps to a real module, export or script in this repo; the mapping table quotes real paths.

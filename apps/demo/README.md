@@ -130,7 +130,8 @@ e2e 与验收依赖以下稳定的 `data-testid` / `data-value` 契约（数值�
 
 - 生产构建固定 `base: "/dual-track-player/"`，由 `.github/workflows/pages.yml` 在 push `main` 与手工 `workflow_dispatch` 时构建 `apps/demo/dist` 并部署到 GitHub Pages：<https://bignosecss.github.io/dual-track-player/>。
 - Pages 需要维护者在仓库设置中把 Source 设为 GitHub Actions；工作流本身使用 `pages: write`、`id-token: write` 与 `pages` concurrency。
-- 页面不发起任何运行时外部请求；页头外链（GitHub 仓库、设计文章、活架构图）使用绝对 GitHub URL。
+- 页面不发起任何运行时外部请求；页头外链使用绝对 URL：GitHub 仓库、设计文章（GitHub blob）与活架构图（在线交互页 <https://bignosecss.github.io/dual-track-player/architecture/index.html>，由 Pages workflow 把自包含的 `docs/architecture/index.html` 复制到 `apps/demo/dist/architecture/` 一并部署）。
+- 架构图的 PNG / SVG / MP4 / GIF 导出留在 `docs/architecture/exports/`，不进入 demo 部署产物。
 
 ## e2e
 

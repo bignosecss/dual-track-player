@@ -15,7 +15,7 @@
 - 时间线（`T`，30 fps，`HOLD_TIME = 5.7`）：0–0.5 s idle（部件平躺在板上的槽里、零 accent）→ 0.5–3.0 s 按阅读顺序升起（0.3 s 错峰、0.4 s 升起，就位即用 0.3 s 点亮灯与数据细节）→ 2.2–5.3 s 三枚 pip 沿总线行进并停靠 → 4.2–5.1 s 四格验收灯依次点亮 → 5.4–7.7 s hold（导出静帧取此帧）→ 7.7–8.5 s 逆序复位（pip 立即消失，灯 0.3 s 熄灭、部件 0.4 s 沉回槽内，均 30 ms 错峰且顺序相反）→ 8.5–10.0 s 与第 0 帧逐字节一致。
 - 标签宽度全部用 `measure-text.mjs` 在真实 Chrome 中量出后写进 `LABELS[].w`；A / B 两级标签行错落排布，leader 不穿过任何文字，锚点落在各自部件顶面的安静处。
 - `drawing.test.mjs` 底部追加 7 条项目不变量：冻结默认值（bdesign / basename / 1440 / 10 s / 30 fps / 部件顺序）、hold 帧的标签 / 灯 / 验收格 / 停靠 pip 计数、idle 帧零 accent、顺序升起与逆序复位、时间线相位、锚点在顶面且标签在画幅内、标题与描述点名每个部件。
-- 文档与展示：`docs/architecture/README.md` 记录部件映射、节拍表、颜色表、重现命令与根 README 的英文 `<picture>` 嵌入片段（light/dark GIF、width 880、描述性 alt、页面与 MP4 链接）；根 `README.md` 的 `<picture>` 块由后续集成改动插入。
+- 文档与展示：`docs/architecture/README.md` 记录部件映射、节拍表、颜色表、重现命令与根 README 的英文 `<picture>` 嵌入片段（light/dark GIF、width 880、描述性 alt、页面与 MP4 链接）；根 `README.md` 用该 `<picture>` 块展示架构图。Pages workflow 把自包含的 `docs/architecture/index.html` 复制进 `apps/demo/dist/architecture/`，交互页在线地址为 <https://bignosecss.github.io/dual-track-player/architecture/index.html>，demo 页头的「活架构图」与根 README 的 interactive 链接都指向它。
 
 ## Why
 

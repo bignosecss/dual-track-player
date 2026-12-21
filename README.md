@@ -40,7 +40,7 @@ A framework-free headless player kernel for two-track playback — the complete 
   <img src="docs/architecture/exports/dual-track-player-architecture-loop-light.gif" alt="Living isometric architecture diagram of dual-track-player: the demo UI dispatches commands through the React bindings to core (createPlayer / PlayerMachine), which drives MediaGroup and the pure planFollowerSync rule that keeps the muted looping video follower in step with the audio master clock, while the testing bench verifies the loop." width="880" />
 </picture>
 
-[Interactive diagram](docs/architecture/index.html) · [MP4 (light)](docs/architecture/exports/dual-track-player-architecture-light.mp4) · [MP4 (dark)](docs/architecture/exports/dual-track-player-architecture-dark.mp4) · [Architecture notes](docs/architecture/README.md)
+[Interactive diagram (live)](https://bignosecss.github.io/dual-track-player/architecture/index.html) · [source page](docs/architecture/index.html) · [MP4 (light)](docs/architecture/exports/dual-track-player-architecture-light.mp4) · [MP4 (dark)](docs/architecture/exports/dual-track-player-architecture-dark.mp4) · [Architecture notes](docs/architecture/README.md)
 
 10 s 无缝循环的等距架构图：demo UI → React 绑定 → `createPlayer` / `PlayerMachine` → `MediaGroup` 与纯函数 `planFollowerSync` → `audio` 主时钟 / `video` 从轨，落在 testing 与边界守卫上；三枚 accent 光点分别走 command、受守卫的 follower seek 与事件/快照回流。交互页支持 Auto / Light / Dark / Pause 与 reduced motion，导出存放在 [`docs/architecture/exports/`](docs/architecture/exports/)。
 

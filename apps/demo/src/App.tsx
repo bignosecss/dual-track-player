@@ -37,7 +37,7 @@ const REPOSITORY_URL = "https://github.com/bignosecss/dual-track-player"
 const ARTICLE_URL =
   "https://github.com/bignosecss/dual-track-player/blob/main/docs/articles/dual-track-playback.md"
 const ARCHITECTURE_URL =
-  "https://github.com/bignosecss/dual-track-player/blob/main/docs/architecture/index.html"
+  "https://bignosecss.github.io/dual-track-player/architecture/index.html"
 
 const STATUS_LABELS: Record<PlayerStatus, string> = {
   idle: "空闲",
