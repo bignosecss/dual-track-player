@@ -11,6 +11,9 @@
   },
   "scripts": {
     "dev:demo": "pnpm --filter demo dev",
+    "build:demo": "pnpm --filter demo build",
+    "media:demo": "bash apps/demo/scripts/generate-media.sh",
+    "test:e2e": "pnpm build:demo && pnpm --filter demo test:e2e",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "lint": "oxlint",

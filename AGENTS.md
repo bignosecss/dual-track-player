@@ -6,8 +6,8 @@
 
 ```
 packages/player       headless kernel: core / react / testing export surfaces, zero runtime deps
-apps/demo             Vite + React demo built on the kernel (sanitized, synthetic media)
-docs/                 design docs, the article, docs standard
+apps/demo             Vite + React demo built on the kernel (sanitized, synthetic media, debug panel, e2e)
+docs/                 design docs (`design/`), the article (`articles/`), the living architecture diagram (`architecture/`), docs standard
 .agents/notes/        decision records (implemented / proposed / archived / rejected)
 .agents/skills/       reusable agent workflows (pre-push checks, code review)
 scripts/              repository guards (boundary check)
@@ -17,12 +17,16 @@ scripts/              repository guards (boundary check)
 
 ```sh
 pnpm install
-pnpm dev:demo            # run the demo app
+pnpm dev:demo            # run the demo app under /dual-track-player/
+pnpm build:demo          # production build of apps/demo -> apps/demo/dist
+pnpm test:e2e            # build + Playwright e2e in real Chrome
+pnpm media:demo          # regenerate synthetic media (macOS + ffmpeg; see apps/demo/README.md)
 pnpm test                # vitest across all packages
 pnpm typecheck           # tsc --noEmit across all packages
 pnpm lint                # oxlint across the repo
 pnpm check:boundary      # the kernel stays free of app-level imports and business identifiers
 pnpm check               # lint + boundary + typecheck + test
+node --test docs/architecture/drawing.test.mjs   # architecture diagram gates (Chrome + ffmpeg; see docs/architecture/README.md)
 ```
 
 Run checks before pushing via [.agents/skills/pre-push-checks](.agents/skills/pre-push-checks/SKILL.md); report only the commands you ran.

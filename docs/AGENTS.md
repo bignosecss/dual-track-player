@@ -14,6 +14,9 @@ Each fact has one home; elsewhere, link there.
 | `.agents/notes/` | Active decision records: the why and what was given up; `implemented/` notes describe shipped reality in present tense |
 | `packages/player/README.md` | The kernel contract: boundary, export surfaces, commands, invariants, limitations |
 | `packages/player/INVARIANTS.md` | The generated, single list of assertable properties (do not edit by hand) |
+| `apps/demo/README.md` | The demo contract: synthetic media, fault injection, metrics/testids, e2e cases |
+| `docs/articles/dual-track-playback.md` | The deep-dive article: the transport-sync reframing, the incident, the property tests, the limits |
+| `docs/architecture/README.md` | The living architecture diagram: part → module map, beats, tokens, regenerate commands |
 
 ## Writing rules
 
