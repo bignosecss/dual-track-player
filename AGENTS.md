@@ -20,13 +20,13 @@ pnpm install
 pnpm dev:demo            # run the demo app under /dual-track-player/
 pnpm build:demo          # production build of apps/demo -> apps/demo/dist
 pnpm test:e2e            # build + Playwright e2e in real Chrome
-pnpm media:demo          # regenerate synthetic media (macOS + ffmpeg; see apps/demo/README.md)
+pnpm media:demo          # regenerate synthetic media (macOS + Swift + ffmpeg; see apps/demo/README.md)
 pnpm test                # vitest across all packages
 pnpm typecheck           # tsc --noEmit across all packages
 pnpm lint                # oxlint across the repo
 pnpm check:boundary      # the kernel stays free of app-level imports and business identifiers
 pnpm check               # lint + boundary + typecheck + test
-node --test docs/architecture/drawing.test.mjs   # architecture diagram gates (Chrome + ffmpeg; see docs/architecture/README.md)
+node --test docs/architecture/drawing.test.mjs   # architecture diagram tests (node + ffmpeg; check-page/render also need Chrome — see docs/architecture/README.md)
 ```
 
 Run checks before pushing via [.agents/skills/pre-push-checks](.agents/skills/pre-push-checks/SKILL.md); report only the commands you ran.
@@ -34,7 +34,7 @@ Run checks before pushing via [.agents/skills/pre-push-checks](.agents/skills/pr
 ## Conventions
 
 - The kernel package is `dual-track-player`; ESM everywhere (`"type": "module"`). The kernel has **zero runtime dependencies** (`react` is an optional peer).
-- **TypeScript strict** (`strict: true`, `noImplicitAny`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`). No `any` without an explaining comment.
+- **TypeScript strict everywhere.** `packages/player` compiles with `strict`, `noUnusedLocals`, `noUnusedParameters` and `erasableSyntaxOnly`; `apps/demo` extends `tsconfig.base.json` (`strict`, `noImplicitAny`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, with the last two off because it compiles the frozen kernel source). No `any` without an explaining comment.
 - **The master is the single source of truth for time and status.** Media element events flow into the core; only the core writes state; UI only reads a snapshot and dispatches commands. Follower events never write `status`, `currentTime`, or `blocked` — they only feed health (`drift`, `followerBuffering`, `followerError`) and alignment.
 - **Transport rules stay pure.** Follower alignment decisions live in `packages/player/src/media/follower-sync.ts` (`planFollowerSync`); the group only reads elements into a snapshot and applies the returned command. No trigger may ever seek the master.
 - **`follower-canplay` never aligns.** Writing `currentTime` from a `canplay` handler starts a seek that fires the next `canplay` — an endless seek loop. Only explicit sync points, playback-recovery frames, and guarded forced alignment may seek the follower.

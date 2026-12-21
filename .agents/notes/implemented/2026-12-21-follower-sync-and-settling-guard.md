@@ -31,7 +31,7 @@
 ## Given up
 
 - 没有实现 `syncMode: "continuous"`（drift 阈值 + playbackRate 微调）：现有 loop 装饰轨不需要，等有等长长视频源时再按 design §5 做。
-- 没有在本仓库引入 Playwright e2e（生产仓库有对应 spec）—— 留作 M5；当前由属性测试 + 组级回归 + demo 手测覆盖。
+- 内核包自身不引入 Playwright：真实 Chrome 的 e2e 在 `apps/demo/e2e/demo.spec.ts`（M5，见 `2026-12-21-sanitized-demo.md`），覆盖无 seek storm、卡顿恢复与变体切换等关键用户流；本规则的 settling 抑制路径仍由属性测试、组级回归与 `follower-seek-settling` 不变量直接钉住。
 - follower 的非循环轨（`loop: false`）仍走 `planFollowerSync` 里写死的循环取模（与生产实现一致）；需要非循环 follower 时再加开关，当前不做。
 
 ## Verify

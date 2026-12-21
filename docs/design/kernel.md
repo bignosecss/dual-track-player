@@ -170,7 +170,7 @@ resume.capture() // 应用在卸载/最小化前可主动补一次
 - **属性测试（fast-check）**：`src/testing/invariants/registry.ts` 是**唯一清单**（当前 13 条），每条不变量都在随机场景（200 轮，固定 seed 可复现）与固定场景下检查；`INVARIANTS.md` 由注册表生成，测试校验两者逐字一致。
 - **follower 同步规则的属性测试**：`src/media/follower-sync.property.test.ts` 用独立的期望值公式验证 `planFollowerSync`（canplay 恒 no-op、settling 抑制、阈值两侧、loop 回绕不变性、非法输入不出 NaN）。
 - **边界守卫**：`pnpm check:boundary`（见 §2）。
-- 真实浏览器行为（自动播放策略、解码、搬移元素）不在单测覆盖内：本仓库目前没有 Playwright e2e；demo（`apps/demo`）是手测与演示面。
+- 真实浏览器行为（自动播放策略、解码、搬移元素）不在这些 node 单测覆盖内：真实 Chrome 的 Playwright e2e 在 [`apps/demo/e2e/demo.spec.ts`](../../apps/demo/e2e/demo.spec.ts)（`pnpm test:e2e`，CI 的 `e2e` job 执行），覆盖无 seek storm 起播、播完后 seek + play 重启两轨、两种模拟卡顿的恢复对表、变体切换、scrub 拖动、375px 与键盘可达等关键流；demo 的契约与限制见 [`apps/demo/README.md`](../../apps/demo/README.md)。
 
 ## §11 follower 同步规则：canplay 寻址风暴与 settling 守卫
 
