@@ -4,7 +4,7 @@
 
 A framework-free headless player kernel for two-track playback — the complete audio is the single master clock, a muted looping video is its follower — built on one-way state flow, a pure transport-sync rule set, and property-based tests.
 
-> 状态：内核已可用（`packages/player`，146 个测试 / 13 条 PBT 不变量）。脱敏 demo 与深度文章见 [Roadmap](#roadmap)。
+> 状态：内核、脱敏 demo、深度文章与活架构图均已可用 —— 内核 `packages/player` 146 个测试 / 13 条 PBT 不变量，demo 14 个单测 + 6 个真实 Chrome e2e，架构图 15 条门禁。
 
 ## 它解决什么
 
@@ -24,13 +24,40 @@ A framework-free headless player kernel for two-track playback — the complete 
 
 完整设计见 [docs/design/kernel.md](docs/design/kernel.md)。
 
+## 在线 demo
+
+**<https://bignosecss.github.io/dual-track-player/>**（源码与素材说明：[apps/demo/README.md](apps/demo/README.md)）
+
+- 完整版：60s 合成音频是主时钟，8s 静音循环视觉轨按 `masterTime % 8` 跟随；画面烧录 `LOOP ss.ss` / `FRAME n`，肉眼就能对照音频时间看出 drift。
+- 剪辑版：20s 单视频同时提供画面、声音与时间轴；切换版本就是一次 master 选举（`master: audio → visual`）。
+- 调试面板：实时显示 `status / master / follower / drift / buffering / followerBuffering / followerSettling` 与事件流；「让声音卡一下」「让画面卡一下」是 demo 层的模拟卡顿，用来观察卡顿时标志与 drift 如何变化、恢复后如何对表。
+- 素材全部由 ffmpeg 合成并入库（`pnpm media:demo` 可重建），页面无外部网络请求、无 UI 库。
+
+## 活架构图
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/architecture/exports/dual-track-player-architecture-loop-dark.gif" />
+  <img src="docs/architecture/exports/dual-track-player-architecture-loop-light.gif" alt="Living isometric architecture diagram of dual-track-player: the demo UI dispatches commands through the React bindings to core (createPlayer / PlayerMachine), which drives MediaGroup and the pure planFollowerSync rule that keeps the muted looping video follower in step with the audio master clock, while the testing bench verifies the loop." width="880" />
+</picture>
+
+[Interactive diagram](docs/architecture/index.html) · [MP4 (light)](docs/architecture/exports/dual-track-player-architecture-light.mp4) · [MP4 (dark)](docs/architecture/exports/dual-track-player-architecture-dark.mp4) · [Architecture notes](docs/architecture/README.md)
+
+10 s 无缝循环的等距架构图：demo UI → React 绑定 → `createPlayer` / `PlayerMachine` → `MediaGroup` 与纯函数 `planFollowerSync` → `audio` 主时钟 / `video` 从轨，落在 testing 与边界守卫上；三枚 accent 光点分别走 command、受守卫的 follower seek 与事件/快照回流。交互页支持 Auto / Light / Dark / Pause 与 reduced motion，导出存放在 [`docs/architecture/exports/`](docs/architecture/exports/)。
+
+## 深度文章
+
+[《双轨播放：当完整音频是主时钟，视频怎么跟》](docs/articles/dual-track-playback.md)
+
+Why two renditions of one work share one player; why the problem is transport sync rather than A/V lip-sync; how a one-way state flow, master election and a single snapshot organize two media elements; the real `canplay` seek-loop incident and the settling guard that fixed it; and what property-based tests plus real-Chrome e2e actually verify — with the sanitized demo and the living architecture diagram as runnable evidence.
+
 ## 仓库结构
 
 ```
 packages/player      内核库（包名 dual-track-player）：core / react / testing 三个导出面，零运行时依赖
-apps/demo            Vite + React 脱敏 demo（合成素材）—— M3，占位中
-docs/                设计文档与文章
+apps/demo            Vite + React 脱敏 demo（合成素材、调试面板、故障注入）+ Playwright e2e
+docs/                设计文档（design/）、深度文章（articles/）、活架构图（architecture/）
 .agents/notes/       决策记录（为什么、放弃了什么）
+.agents/skills/      可复用的 agent 流程（pre-push checks、code review）
 scripts/             边界守卫
 ```
 
@@ -38,11 +65,23 @@ scripts/             边界守卫
 
 ```sh
 pnpm install
-pnpm test              # 146 个测试（含 fast-check 属性与不变量场景）
+pnpm test              # 内核 146 个测试（含 fast-check 属性与不变量场景）+ demo 14 个单测
+pnpm dev:demo          # 本地 demo：http://127.0.0.1:5173/dual-track-player/
+pnpm build:demo        # 生产构建（base /dual-track-player/）→ apps/demo/dist
+pnpm test:e2e          # build + Playwright e2e（真实 Google Chrome，6 个用例）
 pnpm typecheck
 pnpm lint
 pnpm check:boundary    # 内核保持业务无关
 pnpm check             # lint + boundary + typecheck + test
+```
+
+活架构图门禁（需要本机 Chrome 与 ffmpeg；产物在 `docs/architecture/exports/`，说明见 [docs/architecture/README.md](docs/architecture/README.md)）：
+
+```sh
+node --test docs/architecture/drawing.test.mjs    # 15 条：通用契约 + 项目不变量 + 导出新鲜度
+node docs/architecture/build-page.mjs --check     # index.html 自包含且与源码同步
+node docs/architecture/check-page.mjs             # 真实 Chrome 交互检查（19 项）
+node docs/architecture/render.mjs                 # SVG / PNG@1x@2x / MP4 / GIF + exports/manifest.json
 ```
 
 最小用法：
@@ -80,9 +119,10 @@ React 绑定、事件流、续播与常驻元素等契约见 [packages/player/RE
 ## Roadmap
 
 - [x] **M0–M2 内核**：headless 内核 + 输运同步规则（`planFollowerSync`、settling 守卫）+ 属性测试
-- [ ] **M3 脱敏 demo**：ffmpeg 合成的音轨与循环视觉轨（画面烧录帧号 / 秒数，肉眼可见 drift）、剪辑版单视频、调试面板（`drift` / `followerSettling` / 事件流）、"让声音卡一下 / 让画面卡一下"按钮；部署 GitHub Pages
-- [ ] **M4 文章**：《双轨播放：当完整音频是主时钟，视频怎么跟》
-- [ ] **M5（可选）**：Playwright e2e（无 seek storm；播完后 seek + play 重启两轨）
+- [x] **M3 脱敏 demo**：[apps/demo](apps/demo/README.md) + 在线 <https://bignosecss.github.io/dual-track-player/>（合成素材、调试面板、事件流、故障注入、变体切换）
+- [x] **M4 文章**：[《双轨播放：当完整音频是主时钟，视频怎么跟》](docs/articles/dual-track-playback.md)
+- [x] **M5 Playwright e2e**：真实 Chrome 6 个用例（无 seek storm；播完后 seek + play 重启两轨；卡顿恢复；master 选举；375px 与键盘）
+- [x] **活架构图**：[docs/architecture/index.html](docs/architecture/index.html)（10 s 循环等距图 + SVG / PNG / MP4 / GIF 导出）
 
 ## License
 

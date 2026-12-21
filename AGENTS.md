@@ -7,7 +7,7 @@
 ```
 packages/player       headless kernel: core / react / testing export surfaces, zero runtime deps
 apps/demo             Vite + React demo built on the kernel (sanitized, synthetic media, debug panel, e2e)
-docs/                 design docs, the article, docs standard
+docs/                 design docs (`design/`), the article (`articles/`), the living architecture diagram (`architecture/`), docs standard
 .agents/notes/        decision records (implemented / proposed / archived / rejected)
 .agents/skills/       reusable agent workflows (pre-push checks, code review)
 scripts/              repository guards (boundary check)
@@ -26,6 +26,7 @@ pnpm typecheck           # tsc --noEmit across all packages
 pnpm lint                # oxlint across the repo
 pnpm check:boundary      # the kernel stays free of app-level imports and business identifiers
 pnpm check               # lint + boundary + typecheck + test
+node --test docs/architecture/drawing.test.mjs   # architecture diagram gates (Chrome + ffmpeg; see docs/architecture/README.md)
 ```
 
 Run checks before pushing via [.agents/skills/pre-push-checks](.agents/skills/pre-push-checks/SKILL.md); report only the commands you ran.
