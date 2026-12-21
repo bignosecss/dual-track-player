@@ -1,16 +1,16 @@
 {
   "basename": "dual-track-player-architecture",
   "width": 1440,
-  "height": 1014,
+  "height": 1038,
   "frame": {
     "width": 1440,
     "height": 1080,
-    "top": 33
+    "top": 21
   },
   "gif": {
     "width": 960,
-    "height": 676
+    "height": 692
   },
-  "sourceHash": "81a1366ec77321e5",
+  "sourceHash": "9817bb1885548852",
   "video": true
 }

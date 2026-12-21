@@ -4,7 +4,7 @@
 
 A framework-free headless player kernel for two-track playback — the complete audio is the single master clock, a muted looping video is its follower — built on one-way state flow, a pure transport-sync rule set, and property-based tests.
 
-> 状态：内核、脱敏 demo、深度文章与活架构图均已可用 —— 内核 `packages/player` 146 个测试 / 13 条 PBT 不变量，demo 15 个单测 + 10 个真实 Chrome e2e，架构图 15 条门禁。
+> 状态：内核、脱敏 demo、深度文章与活架构图均已可用 —— 内核 `packages/player` 146 个测试 / 13 条 PBT 不变量，demo 20 个单测 + 10 个真实 Chrome e2e，架构图 15 条门禁。
 
 **在线 demo**：<https://bignosecss.github.io/dual-track-player/> · **活架构图**：<https://bignosecss.github.io/dual-track-player/architecture/index.html> · **深度文章**：[docs/articles/dual-track-playback.md](docs/articles/dual-track-playback.md)
 
@@ -75,7 +75,7 @@ scripts/             边界守卫 + 全仓脱敏守卫
 
 ```sh
 pnpm install
-pnpm test              # 内核 146 个测试（含 fast-check 属性与不变量场景）+ demo 15 个单测
+pnpm test              # 内核 146 个测试（含 fast-check 属性与不变量场景）+ demo 20 个单测
 pnpm dev:demo          # 本地 demo：http://127.0.0.1:5173/dual-track-player/
 pnpm build:demo        # 生产构建（base /dual-track-player/）→ apps/demo/dist
 pnpm test:e2e          # build + Playwright e2e（真实 Google Chrome，10 个用例）

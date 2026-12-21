@@ -152,26 +152,22 @@ export function planFollowerSync(
 
 为什么“简单加个节流或防抖”不是答案？因为寻址风暴的驱动力是事件闭环本身：只要 `canplay` 仍然会写 `currentTime`，它就会制造下一次 seek，而下一次 seek 必然制造下一个 `canplay`。节流只是把循环周期从“立刻”拉长到“每隔 N 毫秒一次”，画面会变成周期性地跳而不是冻住；防抖想等 `canplay` 安静下来再对齐，可只要每次 seek 都产生新的 `canplay`，安静的那一刻永远不会到来；如果在定时器里对齐，又等于重新引入了一个轮询对齐器，与事件驱动、有限次对齐的目标背道而驰。正确的做法是把 trigger 分类：显式同步点（起播、seek、`loadedmetadata`、重播）可以强制对齐；播放恢复帧（主时钟或 follower 重新进入 `playing`）可以按阈值被动对表；`follower-canplay` 永远不对齐。这样 `canplay` 再也不能产生 seek，事件闭环被从规则上切断。
 
-那 `canplay` 就什么都不做吗？也不是。从轨的 `play()` 可能因为起播被拒或被打断而失败，如果主时钟已经在播、从轨却停着，画面就会被永远晾着。因此在 `canplay` 里唯一允许的动作是：当主时钟在播、follower 已启动且确实处于暂停时，重试一次 `follower.play()`——**只重试播放，绝不 seek**。内核里 `canplay` 的整个处理分支（包含这唯一允许的重试）短得一眼能看完：
+那 `canplay` 就什么都不做吗？也不是。从轨的 `play()` 可能因为起播被拒或被打断而失败，如果主时钟已经在播、从轨却停着，画面就会被永远晾着。因此在 `canplay` 里唯一允许的动作是：当主时钟在播、follower 已启动且确实处于暂停时，重试一次 `follower.play()`——**只重试播放，绝不 seek**。内核里 `canplay` 的整个处理分支（包含这唯一允许的重试）短得一眼能看完（下面把三段长注释缩写为 `// …`，代码行逐字，完整原文见 `group.ts:703–729`）：
 
 ```ts
-// packages/player/src/media/group.ts
+// packages/player/src/media/group.ts（长注释略，完整见 703–729 行）
       case "canplay":
         slot.ready = true
         this.emit({ type: "ready", kind })
         this.applyPendingPosition()
         if (!isMaster) {
-          // 共享规则：follower 的 canplay 永不对齐（`follower-sync.ts`）。
-          // 在 canplay 里写 currentTime 会发起下一次 seek，下一次 seek 又送来下一个
-          // canplay —— 一个停不下来的寻址循环，画面冻住而主时钟继续走。
+          // …（canplay 永不对齐的完整说明见 group.ts:708–710）
           this.syncFollower("follower-canplay")
         }
-        // 任何一端就绪都要试一次起播：master 可能先于 follower 就绪，
-        // "等两端 canplay"的要求由 tryStartMaster 内部统一判定。
+        // …（等两端 canplay 的说明见 group.ts:713–714）
         this.tryStartMaster()
         if (!isMaster) {
-          // 但被拒/被打断的 follower.play() 不能把画面永远晾着：
-          // 只重试播放，绝不 seek（主时钟在播、follower 已启动却停着时）。
+          // …（只重试播放、绝不 seek 的说明见 group.ts:717–718）
           const master = this.masterAdapter()
           if (
             this.followerStarted &&
@@ -258,7 +254,7 @@ export function planFollowerSync(
 | `heartbeat-on-demand` | 已装载变体时 `flushHeartbeat` 恰好产生一条 `heartbeat`，未装载时零条；`playedMs` 非负且不递减，位置在时长范围内 |
 | `media-config-bounds` | 音量在 `[0,1]`、速率在 `[0.25,4]`，`volumeLevel` 由音量与静音唯一决定，所有适配器与快照一致，follower 恒为静音 |
 
-模型之外的最后一层是真实 Chrome 的 Playwright 端到端测试（e2e）。属性测试验证的是规则模型，无法证明真实浏览器里的解码、自动播放策略、元素搬移与布局；e2e 在真实 Chrome 里覆盖关键用户流：完整版播放期间没有 seek storm；播完后 seek 回起点再点播放能让两轨一起重启；两种故障注入（卡住声音、卡住画面）的观测与恢复对表；变体切换时的 master 选举；调试面板与事件流；指针拖动进度条走 scrub 三段式（一次手势只产生一对 seeking/seeked）；画面卡顿期间暂停后恢复计时不会把画面偷偷拉起；声音卡顿期间暂停同样收口（demo 面板按显示语义掩码 `buffering`，内核位在下次 `playing` 清零）；指针在滑块外释放仍结束拖动；以及 375px 宽度下没有横向滚动、键盘可操作。内核包自身现有 146 个测试（8 个测试文件），其中 10 条 fast-check 同步属性测试每条 `numRuns: 120`、`seed: 20261206`，13 条 PBT 不变量随机场景 `numRuns: 200`、`seed: 20261104`；demo 另有 15 个单测（4 个测试文件：`demo-item`、`event-log`、`fault-injection`、`format`）；Playwright e2e 在真实 Chrome 上实际执行 10 条用例（`workers: 1`、`retries: 0`，无 skip），每条用例同时收集 `pageerror`、`console.error`、失败请求与 HTTP ≥ 400 并断言为空。
+模型之外的最后一层是真实 Chrome 的 Playwright 端到端测试（e2e）。属性测试验证的是规则模型，无法证明真实浏览器里的解码、自动播放策略、元素搬移与布局；e2e 在真实 Chrome 里覆盖关键用户流：完整版播放期间没有 seek storm；播完后 seek 回起点再点播放能让两轨一起重启；两种故障注入（卡住声音、卡住画面）的观测与恢复对表；变体切换时的 master 选举；调试面板与事件流；指针拖动进度条走 scrub 三段式（一次手势只产生一对 seeking/seeked）；画面卡顿期间暂停后恢复计时不会把画面偷偷拉起；声音卡顿期间暂停同样收口（demo 面板按显示语义掩码 `buffering`，内核位在下次 `playing` 清零）；指针在滑块外释放仍结束拖动；以及 375px 宽度下没有横向滚动、键盘可操作。内核包自身现有 146 个测试（8 个测试文件），其中 10 条 fast-check 同步属性测试每条 `numRuns: 120`、`seed: 20261206`，13 条 PBT 不变量随机场景 `numRuns: 200`、`seed: 20261104`；demo 另有 20 个单测（5 个测试文件：`demo-item`、`display`、`event-log`、`fault-injection`、`format`）；Playwright e2e 在真实 Chrome 上实际执行 10 条用例（`workers: 1`、`retries: 0`，无 skip），每条用例同时收集 `pageerror`、`console.error`、失败请求与 HTTP ≥ 400 并断言为空。
 
 ## 8. 验证了什么、没做什么，以及怎么上手
 
@@ -279,11 +275,11 @@ export function planFollowerSync(
 
 图 7：375×812 移动视口下的完整版界面。页面宽度与视口一致（`scrollWidth=375`，无横向滚动），页头、播放舞台、播放/静音按钮、进度条与变体切换按窄屏重排；调试面板与故障注入区在下方继续滚动。
 
-验证清单上，`pnpm check`（lint + boundary + sanitize + typecheck + test）全部通过：内核 146 个测试（8 个文件）中包含 10 条 fast-check 同步属性测试（每条 `numRuns: 120`、`seed: 20261206`）与 13 条 PBT 不变量（`numRuns: 200`、`seed: 20261104`，外加固定场景覆盖每条至少触发一次）；demo 15 个单测（4 个文件）通过；`pnpm test:e2e` 在真实 Chrome 上 10 条用例全部通过。架构图门禁里，`node --test docs/architecture/drawing.test.mjs` 15 条通过（8 条通用契约 + 7 条项目不变量），`node docs/architecture/build-page.mjs --check` 确认页面自包含且最新，`node docs/architecture/check-page.mjs` 通过 19 项真实 Chrome 交互检查，`node docs/architecture/render.mjs` 产出 SVG / PNG@1x@2x / MP4 / GIF 与 `exports/manifest.json`（`video: true`）。demo 的合成素材全部由脚本生成并入库（音轨与视频编码用 ffmpeg，烧录文字由 Swift/CoreText 逐帧渲染），完整版是 60.0s 音频主时钟加 8.0s 循环视觉轨（画面烧录帧号与秒数，肉眼可见 drift），剪辑版是 20.0s 单视频，三个媒体文件位于 `apps/demo/public/media/`，合计 1,703,019 bytes（约 1.62 MiB，低于 5 MB 上限）；`pnpm media:demo` 可在 macOS + Swift + ffmpeg 下重建。在线 demo 使用 Vite base `/dual-track-player/` 构建，避免子路径部署时资源 404；页面本身不依赖外部网络请求与第三方字体/音视频。
+验证清单上，`pnpm check`（lint + boundary + sanitize + typecheck + test）全部通过：内核 146 个测试（8 个文件）中包含 10 条 fast-check 同步属性测试（每条 `numRuns: 120`、`seed: 20261206`）与 13 条 PBT 不变量（`numRuns: 200`、`seed: 20261104`，外加固定场景覆盖每条至少触发一次）；demo 20 个单测（5 个文件）通过；`pnpm test:e2e` 在真实 Chrome 上 10 条用例全部通过。架构图门禁里，`node --test docs/architecture/drawing.test.mjs` 15 条通过（8 条通用契约 + 7 条项目不变量），`node docs/architecture/build-page.mjs --check` 确认页面自包含且最新，`node docs/architecture/check-page.mjs` 通过 19 项真实 Chrome 交互检查，`node docs/architecture/render.mjs` 产出 SVG / PNG@1x@2x / MP4 / GIF 与 `exports/manifest.json`（`video: true`）。demo 的合成素材全部由脚本生成并入库（音轨与视频编码用 ffmpeg，烧录文字由 Swift/CoreText 逐帧渲染），完整版是 60.0s 音频主时钟加 8.0s 循环视觉轨（画面烧录帧号与秒数，肉眼可见 drift），剪辑版是 20.0s 单视频，三个媒体文件位于 `apps/demo/public/media/`，合计 1,703,019 bytes（约 1.62 MiB，低于 5 MB 上限）；`pnpm media:demo` 可在 macOS + Swift + ffmpeg 下重建。在线 demo 使用 Vite base `/dual-track-player/` 构建，避免子路径部署时资源 404；页面本身不依赖外部网络请求与第三方字体/音视频。
 
 脱敏 demo 本身是一个 Vite + React 的工作台，界面使用「完整版 / 剪辑版」两个变体标签，并有两个故障注入按钮「让声音卡一下」「让画面卡一下」；调试面板实时展示 `status`、`master`、`follower`、`drift`、`buffering`、`followerBuffering`、`followerSettling` 等字段以及事件流，方便把前文的每一条规则直接对上眼睛看到的现象。demo 以 `autoPlay: false` 启动，由用户点击播放，避免首屏就出现自动播放被拒的噪声。
 
-边界同样要说清楚。第一，属性测试验证的是规则模型，不验证真实解码器、网络抖动与浏览器编解码差异；`FakeMediaAdapter` 是内存模型，不是媒体引擎。第二，e2e 只在真实 Chrome 里覆盖关键流，不等于 Safari、Firefox 或所有移动设备的完整矩阵。第三，没有实现设计预留的 continuous 同步模式（当前没有 `syncMode` 选项）、非循环 follower、超过两条轨的同步，也不做逐帧唇音同步；`resync` 事件在当前版本里不会产生。第四，内核包是 source-first 的（`exports` 直接指向 `src/*.ts`，没有发布构建步骤），目前没有发布到 npm，也没有打 release tag；`react` 是可选 peer 依赖，整个内核零运行时依赖。第五，demo 只做中文界面与合成素材，不含后端、登录、遥测上报与多语言切换。第六，settling 守卫的置位瞬间与抑制路径由内核单测 `group.test.ts`、属性测试与不变量 `follower-seek-settling` 证明；真实 Chrome e2e 观测的是恢复后的稳定态（`followerSettling=false`、`drift` 收敛、恢复窗口 follower 的 seek 有界），以及拖动与暂停等真实交互。第七，截图里的两类卡顿是 demo 层的模拟：注入器在目标元素上冻结真实播放，并派发与真实缓冲欠载一致的 `waiting` → `playing` 信号序列（见 `apps/demo/README.md`）；真实网络抖动、解码错误与浏览器缓冲策略不在本文验证范围内。另外，内核快照的 `buffering` 位在 master `waiting` 后暂停时不会自行清零（冻结内核的既有边界）；demo 在 `status=paused` 时按显示语义把该指标掩码为 `false`（见 `apps/demo/README.md` 已知限制）。
+边界同样要说清楚。第一，属性测试验证的是规则模型，不验证真实解码器、网络抖动与浏览器编解码差异；`FakeMediaAdapter` 是内存模型，不是媒体引擎。第二，e2e 只在真实 Chrome 里覆盖关键流，不等于 Safari、Firefox 或所有移动设备的完整矩阵。第三，没有实现设计预留的 continuous 同步模式（当前没有 `syncMode` 选项）、非循环 follower、超过两条轨的同步，也不做逐帧唇音同步；`resync` 事件在当前版本里不会产生。第四，内核包是 source-first 的（`exports` 直接指向 `src/*.ts`，没有发布构建步骤），目前没有发布到 npm，也没有打 release tag；`react` 是可选 peer 依赖，整个内核零运行时依赖。第五，demo 只做中文界面与合成素材，不含后端、登录、遥测上报与多语言切换。第六，settling 守卫的置位瞬间与抑制路径由内核单测 `group.test.ts`、属性测试与不变量 `follower-seek-settling` 证明；真实 Chrome e2e 观测的是恢复后的稳定态（`followerSettling=false`、`drift` 收敛、恢复窗口 follower 的 seek 有界），以及拖动与暂停等真实交互。第七，截图里的两类卡顿是 demo 层的模拟：注入器在目标元素上冻结真实播放，并派发与真实缓冲欠载一致的 `waiting` → `playing` 信号序列（见 `apps/demo/README.md`）；真实网络抖动、解码错误与浏览器缓冲策略不在本文验证范围内。另外，内核快照的 `buffering` 位在 master `waiting` 后暂停时不会自行清零（冻结内核的既有边界）；demo 在 `status=paused` 且无挂起变体切换时按显示语义把该指标掩码为 `false` 并显示「掩码」小标（内核位在下次 `playing` 清零；见 `apps/demo/README.md` 已知限制）。
 
 本地运行只需要 Node 与 pnpm：
 

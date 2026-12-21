@@ -696,6 +696,9 @@ function tokenGates(tokens) {
 const WIDTH = 1440;
 const PADDING = 44;
 const LABEL_ROW = 96;
+// Breathing room above the top label row so the labels do not sit on the frame
+// edge; the board's bottom pad stays PADDING, balancing top and bottom margins.
+const TOP_GAP = 24;
 const DURATION = 10;
 const FPS = 30;
 const HOLD_TIME = 5.7; // quiet stretch where every part is at its final state
@@ -740,8 +743,8 @@ const PARTS = [
 const PART_IDS = PARTS.map((part) => part.id);
 
 const frame = fit([BOARD, ...PARTS.map((part) => part.box)], { width: WIDTH, pad: PADDING });
-const HEIGHT = frame.height + LABEL_ROW;
-const k = createIso({ scale: frame.scale, origin: [frame.origin[0], frame.origin[1] + LABEL_ROW] });
+const HEIGHT = frame.height + LABEL_ROW + TOP_GAP;
+const k = createIso({ scale: frame.scale, origin: [frame.origin[0], frame.origin[1] + LABEL_ROW + TOP_GAP] });
 
 /* ---------------------------------------------------------------------------------------------
  * Timing (seconds inside the 10 s loop): idle 0–0.5, work 0.5–5.4, hold 5.4–7.7,
@@ -1154,8 +1157,8 @@ const LABELS = [
   { at: [438, 43.5, 18], name: "testing & boundary", value: "FakeMediaAdapter · 13 PBT", tier: "A", w: 189 },
 ];
 const ROWS = {
-  A: { name: 60, value: 80, leader: 84 },
-  B: { name: 20, value: 38, leader: 42 },
+  A: { name: 60 + TOP_GAP, value: 80 + TOP_GAP, leader: 84 + TOP_GAP },
+  B: { name: 20 + TOP_GAP, value: 38 + TOP_GAP, leader: 42 + TOP_GAP },
 };
 
 function labelSvg() {
