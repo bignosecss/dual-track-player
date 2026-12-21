@@ -6,6 +6,8 @@ A framework-free headless player kernel for two-track playback — the complete 
 
 > 状态：内核、脱敏 demo、深度文章与活架构图均已可用 —— 内核 `packages/player` 146 个测试 / 13 条 PBT 不变量，demo 15 个单测 + 8 个真实 Chrome e2e，架构图 15 条门禁。
 
+**在线 demo**：<https://bignosecss.github.io/dual-track-player/> · **活架构图**：<https://bignosecss.github.io/dual-track-player/architecture/index.html> · **深度文章**：[docs/articles/dual-track-playback.md](docs/articles/dual-track-playback.md)
+
 ## 它解决什么
 
 同一个作品有两个版本，共用一份播放器：
@@ -78,7 +80,8 @@ pnpm test:e2e          # build + Playwright e2e（真实 Google Chrome，8 个�
 pnpm typecheck
 pnpm lint
 pnpm check:boundary    # 内核保持业务无关
-pnpm check             # lint + boundary + typecheck + test
+pnpm check:sanitize    # 全仓脱敏守卫：旧产品名不以明文出现在任何 tracked 文件
+pnpm check             # lint + boundary + sanitize + typecheck + test
 ```
 
 活架构图门禁（需要本机 Chrome 与 ffmpeg；产物在 `docs/architecture/exports/`，说明见 [docs/architecture/README.md](docs/architecture/README.md)）：
@@ -119,6 +122,8 @@ player.dispatch({
   },
 })
 ```
+
+> 包目前是 source-first 的 workspace 链接（`private: true`，版本 `0.0.0`），尚未发布到 npm：请在仓库内经 `apps/demo` 或 pnpm workspace 引用。
 
 React 绑定、事件流、续播与常驻元素等契约见 [packages/player/README.md](packages/player/README.md)。
 

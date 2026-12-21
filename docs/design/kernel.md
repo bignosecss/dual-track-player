@@ -84,7 +84,7 @@ UI 只读 `PlayerSnapshot`。它是"翻译表"的产物：把元素事件与状�
 
 **主从规则包内固定，不交业务**：当前变体的 tracks 含 `kind: "audio"` → audio 是 master、visual 是 follower；否则 visual 是 master、没有 follower。
 
-`syncMode: "transport"`（默认，适配 loop 视觉轨）的协议：
+transport 同步路径（当前唯一实现，适配 loop 视觉轨；`PlayerOptions` 尚未暴露 `syncMode` 选项）的协议：
 
 | 动作 | 协议 |
 | --- | --- |
@@ -100,7 +100,7 @@ UI 只读 `PlayerSnapshot`。它是"翻译表"的产物：把元素事件与状�
 - 偏差按**循环最短距离**计算：0.02s 与 9.98s 在 10s 的循环轨上是 40ms 的错位，不是 ~10s。回绕点因此不会触发假对表。
 - 详细规则（`follower-canplay` 永不对齐、settling 守卫、强制对齐阈值 0.05s）见 §11。
 
-**`syncMode: "continuous"`（预留，未实现）**：供未来等长长视频源使用 —— drift `< 0.15s` 不动、`0.15–1s` 用 follower `playbackRate` 微调、`> 1s` 或 seek / buffer / `visibilitychange` 后硬 set，每次纠正发 `resync` 事件。
+**continuous 同步模式（设计预留，未实现；尚无 `syncMode` 选项）**：供未来等长长视频源使用 —— drift `< 0.15s` 不动、`0.15–1s` 用 follower `playbackRate` 微调、`> 1s` 或 seek / buffer / `visibilitychange` 后硬 set，每次纠正发 `resync` 事件。
 
 ## §6 React 绑定
 

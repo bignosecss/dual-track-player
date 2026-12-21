@@ -27,7 +27,7 @@
 
 循环轨的偏差计算同样不能按普通时间轴处理。设循环片段时长 10 秒，从轨刚回绕到 0.02 秒，而主时钟对应的目标位置是 9.98 秒：直接相减会得到接近 10 秒的偏差，但两者在循环时间轴上其实只差 40ms。因此偏差要用**循环最短距离**计算：先把差值对周期取模，再折到半周期范围内。没有这一步，每一圈回绕点都会触发一次假对表，画面每隔一个循环就无意义地 seek 抖一下。
 
-这里也要如实交代边界：当前实现只做 `syncMode: "transport"`，也就是适配循环从轨的事件驱动输运同步，规则集中在纯函数 `planFollowerSync` 里。设计中还预留了 `syncMode: "continuous"`，但当前没有实现、也不会产生 `resync` 事件：它面向未来非循环的长视频源，设想是偏差小于 0.15s 不动、0.15–1s 用从轨 `playbackRate` 微调、大于 1s 或在 seek、缓冲、`visibilitychange` 之后硬落位，每次纠正发 `resync` 事件。现在不做它，是因为现有从轨是循环装饰视频，两端同速率时取模映射天然成立；为了追逐几毫秒的偏差去连续微调一个循环片段的播放速率，既增加抖动风险，也没有用户可见的收益。等真的出现“从轨是几分钟长的非循环视频、需要长期保持画面跟得上”的素材时，这套预留才有意义。同样，非循环 follower、超过两条轨的同步以及逐帧唇音同步都不在当前范围内。
+这里也要如实交代边界：当前实现只走 transport 同步路径（`PlayerOptions` 尚无 `syncMode` 选项），也就是适配循环从轨的事件驱动输运同步，规则集中在纯函数 `planFollowerSync` 里。设计上还预留了 continuous 同步模式，但当前没有实现、也不会产生 `resync` 事件：它面向未来非循环的长视频源，设想是偏差小于 0.15s 不动、0.15–1s 用从轨 `playbackRate` 微调、大于 1s 或在 seek、缓冲、`visibilitychange` 之后硬落位，每次纠正发 `resync` 事件。现在不做它，是因为现有从轨是循环装饰视频，两端同速率时取模映射天然成立；为了追逐几毫秒的偏差去连续微调一个循环片段的播放速率，既增加抖动风险，也没有用户可见的收益。等真的出现“从轨是几分钟长的非循环视频、需要长期保持画面跟得上”的素材时，这套预留才有意义。同样，非循环 follower、超过两条轨的同步以及逐帧唇音同步都不在当前范围内。
 
 ## 3. 早期实现踩过的坑
 
@@ -202,9 +202,9 @@ export function planFollowerSync(
 
 守卫状态为什么放在 `MediaGroup` 而不是状态机？因为 `MediaGroup` 本来就是唯一操作元素、也唯一知道“这笔 seek 是输运层自己下的”的地方；状态机只持有意图与离散状态（比如主时钟的 `seeking`、`pendingVariant`），不应该知道元素级 seek 生命周期这种细节。同时 `followerSettling` 是调试与监控用的健康度信号，不是 UI 必须消费的顶层状态，所以它进入快照的 `group.followerSettling`，而不是塞进顶层标志。follower 的错误同样按健康度处理：错误进入 `group.followerError`，清掉 follower 生命周期标志，不写顶层 `error`、不把 `status` 改成 error，音频主时钟继续播放；这条由不变量 `status-error-iff` 与 `follower-error-isolation` 守住。
 
-![点击「让画面卡一下」后的卡顿中状态：followerBuffering=true、buffering=false、status=playing、drift=-0.745 s](assets/stall-follower.png)
+![点击「让画面卡一下」（demo 层模拟）后的卡顿中状态：followerBuffering=true、buffering=false、status=playing、drift=-0.745 s](assets/stall-follower.png)
 
-图 3：点击「让画面卡一下」约 0.84s 后的卡顿中状态。画面轨自己的 `followerBuffering` 为 `true`，顶层 `buffering` 保持 `false`，`status` 仍是 `playing`，`drift=-0.745 s`；画面轨的 `LOOP 2.10s` / `FRAME 063` 停住，而调试面板的 `position=2.857`（音频元素约 2.89s）仍在推进。
+图 3：点击「让画面卡一下」（demo 层的模拟卡顿：冻结元素播放并派发 `waiting`）约 0.84s 后的状态。画面轨自己的 `followerBuffering` 为 `true`，顶层 `buffering` 保持 `false`，`status` 仍是 `playing`，`drift=-0.745 s`；画面轨的 `LOOP 2.10s` / `FRAME 063` 停住，而调试面板的 `position=2.857`（音频元素约 2.89s）仍在推进。
 
 ![点击「让画面卡一下」恢复后的状态：followerBuffering=false、followerSettling=false、drift=-0.013 s、status=playing](assets/stall-recovery.png)
 
@@ -271,9 +271,9 @@ export function planFollowerSync(
 
 图 5：dual-track-player 的活架构图。八个部件沿 x 轴排列：demo UI → react bindings → core · createPlayer → MediaGroup（连同纯函数平板 planFollowerSync）→ audio · master / video · follower → testing & boundary；三枚 accent 光点分别走 command（demo UI → MediaGroup）、受守卫的 follower seek（planFollowerSync → video）与事件/快照回流（右端 U 形弯 → demo UI）。静态导出可在 `docs/architecture/exports/dual-track-player-architecture-light.png` 或 `-dark.png` 查看，交互版本可在仓库的 [`docs/architecture/index.html`](../architecture/index.html) 与在线页打开。
 
-![点击「让声音卡一下」后的卡顿中状态：buffering=true、status=playing、drift=+0.410 s、followerBuffering=false](assets/stall-master.png)
+![点击「让声音卡一下」（demo 层模拟）后的卡顿中状态：buffering=true、status=playing、drift=+0.410 s、followerBuffering=false](assets/stall-master.png)
 
-图 6：点击「让声音卡一下」约 0.69s 后，主时钟缓冲标志 `buffering` 变为 `true`，`status` 保持 `playing`，`drift=+0.410 s`；此时画面轨仍在前进（`followerBuffering=false`）。恢复后主时钟的 `playing` 帧触发恢复对表，`drift` 回到 `-0.009 s`。
+图 6：点击「让声音卡一下」（同样为 demo 层模拟）约 0.69s 后，主时钟缓冲标志 `buffering` 变为 `true`，`status` 保持 `playing`，`drift=+0.410 s`；此时画面轨仍在前进（`followerBuffering=false`）。恢复后主时钟的 `playing` 帧触发恢复对表，`drift` 回到 `-0.009 s`。
 
 ![375×812 移动视口下的完整版界面：无横向滚动，页头、播放舞台、传输控件与变体切换按窄屏重排](assets/mobile-375.png)
 
@@ -283,7 +283,7 @@ export function planFollowerSync(
 
 脱敏 demo 本身是一个 Vite + React 的工作台，界面使用「完整版 / 剪辑版」两个变体标签，并有两个故障注入按钮「让声音卡一下」「让画面卡一下」；调试面板实时展示 `status`、`master`、`follower`、`drift`、`buffering`、`followerBuffering`、`followerSettling` 等字段以及事件流，方便把前文的每一条规则直接对上眼睛看到的现象。demo 以 `autoPlay: false` 启动，由用户点击播放，避免首屏就出现自动播放被拒的噪声。
 
-边界同样要说清楚。第一，属性测试验证的是规则模型，不验证真实解码器、网络抖动与浏览器编解码差异；`FakeMediaAdapter` 是内存模型，不是媒体引擎。第二，e2e 只在真实 Chrome 里覆盖关键流，不等于 Safari、Firefox 或所有移动设备的完整矩阵。第三，没有实现 `syncMode: "continuous"`、非循环 follower、超过两条轨的同步，也不做逐帧唇音同步；`resync` 事件在当前版本里不会产生。第四，内核包是 source-first 的（`exports` 直接指向 `src/*.ts`，没有发布构建步骤），目前没有发布到 npm，也没有打 release tag；`react` 是可选 peer 依赖，整个内核零运行时依赖。第五，demo 只做中文界面与合成素材，不含后端、登录、遥测上报与多语言切换。第六，settling 守卫的置位瞬间与抑制路径由内核单测 `group.test.ts`、属性测试与不变量 `follower-seek-settling` 证明；真实 Chrome e2e 观测的是恢复后的稳定态（`followerSettling=false`、`drift` 收敛、恢复窗口 follower 的 seek 有界），以及拖动与暂停等真实交互。
+边界同样要说清楚。第一，属性测试验证的是规则模型，不验证真实解码器、网络抖动与浏览器编解码差异；`FakeMediaAdapter` 是内存模型，不是媒体引擎。第二，e2e 只在真实 Chrome 里覆盖关键流，不等于 Safari、Firefox 或所有移动设备的完整矩阵。第三，没有实现设计预留的 continuous 同步模式（当前没有 `syncMode` 选项）、非循环 follower、超过两条轨的同步，也不做逐帧唇音同步；`resync` 事件在当前版本里不会产生。第四，内核包是 source-first 的（`exports` 直接指向 `src/*.ts`，没有发布构建步骤），目前没有发布到 npm，也没有打 release tag；`react` 是可选 peer 依赖，整个内核零运行时依赖。第五，demo 只做中文界面与合成素材，不含后端、登录、遥测上报与多语言切换。第六，settling 守卫的置位瞬间与抑制路径由内核单测 `group.test.ts`、属性测试与不变量 `follower-seek-settling` 证明；真实 Chrome e2e 观测的是恢复后的稳定态（`followerSettling=false`、`drift` 收敛、恢复窗口 follower 的 seek 有界），以及拖动与暂停等真实交互。第七，截图里的两类卡顿是 demo 层的模拟：注入器在目标元素上冻结真实播放，并派发与真实缓冲欠载一致的 `waiting` → `playing` 信号序列（见 `apps/demo/README.md`）；真实网络抖动、解码错误与浏览器缓冲策略不在本文验证范围内。
 
 本地运行只需要 Node 与 pnpm：
 
