@@ -25,13 +25,13 @@
 
 ## Given up
 
-- 没有把架构图门禁接进 `pnpm check` 或 CI：`check-page.mjs` 与 `render.mjs` 依赖真实 Chrome 和 ffmpeg，而 CI 的 checks job 只装 node 与 pnpm；门禁在本地显式运行并写入 README，不扩大 CI 的依赖面。
+- `render.mjs` 与 `check-page.mjs` 仍不在 CI：它们需要真实 Chrome；CI 的 `checks` job 安装 `ffmpeg` 后运行 `node --test docs/architecture/drawing.test.mjs`（不安装 Chrome），导出的全量重渲染与真实 Chrome 交互检查在本地显式运行并写入 README。
 - 没有做像素级截图回归：标签与几何由 `labelSpans()`、锚点断言和导出测试覆盖，最终 light / dark PNG 与抽帧由人工 Read 检查兜底。
 - 没有改动 skill 的通用脚本、没有 fork `isometric.mjs`，页面不引用任何外部字体或脚本（自包含、离线可用）。
 
 ## Verify
 
-- `node --test docs/architecture/drawing.test.mjs`：15 / 15 通过（8 条通用契约 + 7 条项目不变量，含 MP4 / GIF / 清单新鲜度检查）；CI 的 `checks` job 也运行该测试（node + ffmpeg）。
+- `node --test docs/architecture/drawing.test.mjs`：15 / 15 通过（8 条通用契约 + 7 条项目不变量，含 MP4 / GIF / 清单新鲜度检查）；CI 的 `checks` job 安装 `ffmpeg` 后也运行该测试。
 - `node docs/architecture/build-page.mjs --check`：exit 0（`index.html` 自包含且与源码同步）。
 - `node docs/architecture/check-page.mjs`：真实 headless Chrome 19 项交互检查全部通过（播放、暂停冻结、Auto / Light / Dark、reduced motion 初始与运行期、恢复动画）。
 - `node docs/architecture/render.mjs`：产出 SVG、PNG @1x/@2x（light/dark）、MP4（light/dark）、GIF（light/dark）与 `exports/manifest.json`（`video: true`，`sourceHash` 与当前源码一致）。

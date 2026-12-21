@@ -30,6 +30,8 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build:demo
+      - name: Install ffmpeg for the architecture diagram tests
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - name: Architecture diagram tests (node + ffmpeg)
         run: node --test docs/architecture/drawing.test.mjs
       - name: Audit dependencies (fail on critical)

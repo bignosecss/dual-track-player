@@ -66,7 +66,7 @@ node docs/architecture/check-page.mjs              # real-Chrome interaction che
 node docs/architecture/measure-text.mjs '[{"name":"…","value":"…"}]'  # measure label widths for LABELS[].w
 ```
 
-`render.mjs` needs node 22+, local Google Chrome (override with `CHROME_PATH`; standard macOS and Linux paths are probed, then PATH) and `ffmpeg` / `ffprobe` (`FFMPEG_PATH`, `FFPROBE_PATH`; auto-detected on macOS/Linux or PATH). `check-page.mjs` and `measure-text.mjs` need Chrome; the tests use `ffmpeg` / `ffprobe`. No npm dependencies. The diagram gates are run explicitly; they are not part of `pnpm check` because CI does not install Chrome and ffmpeg.
+`render.mjs` needs node 22+, local Google Chrome (override with `CHROME_PATH`; standard macOS and Linux paths are probed, then PATH) and `ffmpeg` / `ffprobe` (`FFMPEG_PATH`, `FFPROBE_PATH`; auto-detected on macOS/Linux or PATH). `check-page.mjs` and `measure-text.mjs` need Chrome; the tests use `ffmpeg` / `ffprobe`. No npm dependencies. The diagram tests (`node --test docs/architecture/drawing.test.mjs`) run explicitly and in the CI checks job, which installs `ffmpeg`; `render.mjs` and `check-page.mjs` are not run in CI because they also need Chrome.
 
 ## Root README embed snippet
 
