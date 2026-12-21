@@ -1,0 +1,24 @@
+{
+  "name": "dual-track-player-workspace",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Dual-track playback: the complete audio is the master clock and a muted looping video follows. A framework-free headless player kernel with one-way state flow, transport sync and property-based tests.",
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev:demo": "pnpm --filter demo dev",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "lint": "oxlint",
+    "check:boundary": "node scripts/check-boundary.mjs",
+    "check": "pnpm lint && pnpm check:boundary && pnpm typecheck && pnpm test"
+  },
+  "devDependencies": {
+    "oxlint": "^1.12.0",
+    "typescript": "~5.9.3"
+  }
+}

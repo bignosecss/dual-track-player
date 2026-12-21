@@ -1,0 +1,36 @@
+{
+  "name": "dual-track-player",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "业务无关的 headless 播放器内核（design）：单向状态流 + 主从媒体组同步。不含任何 UI/样式/文案，界面由消费方自写。",
+  "exports": {
+    ".": "./src/index.ts",
+    "./react": "./src/react/index.ts",
+    "./testing": "./src/testing/index.ts",
+    "./package.json": "./package.json"
+  },
+  "sideEffects": false,
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc -p tsconfig.json",
+    "invariants:write": "UPDATE_INVARIANTS=1 vitest run src/testing/invariants/invariants.test.ts -t \"INVARIANTS.md\""
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^24.12.4",
+    "@types/react": "^19.2.0",
+    "fast-check": "^4.10.2",
+    "react": "^19.2.4",
+    "typescript": "~5.9.3",
+    "vitest": "^4.1.10"
+  }
+}
