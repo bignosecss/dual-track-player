@@ -542,7 +542,7 @@ test.describe("dual-track-player demo", () => {
     const slider = page.getByTestId("seek-slider")
     const box = await slider.boundingBox()
     expect(box).not.toBeNull()
-    if (!box) return
+    if (!box) throw new Error("seek slider has no bounding box")
     const y = box.y + box.height / 2
     const xAt = (fraction: number) => box.x + box.width * fraction
     await page.mouse.move(xAt(0.2), y)
@@ -680,7 +680,7 @@ test.describe("dual-track-player demo", () => {
     const slider = page.getByTestId("seek-slider")
     const box = await slider.boundingBox()
     expect(box).not.toBeNull()
-    if (!box) return
+    if (!box) throw new Error("seek slider has no bounding box")
     const y = box.y + box.height / 2
     await page.mouse.move(box.x + box.width * 0.2, y)
     await page.mouse.down()

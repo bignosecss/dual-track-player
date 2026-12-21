@@ -52,7 +52,12 @@ describe("resolveBufferingDisplay", () => {
     })
   })
 
-  it("never masks while ready or loading toward a switch", () => {
+  it("never masks while ready, with or without a pending switch", () => {
+    expect(resolveBufferingDisplay(snapshot("ready", true))).toEqual({
+      value: true,
+      masked: false,
+      hint: "master 卡顿",
+    })
     expect(resolveBufferingDisplay(snapshot("ready", true, "complete"))).toEqual({
       value: true,
       masked: false,

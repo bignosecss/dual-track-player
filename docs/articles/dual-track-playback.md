@@ -194,6 +194,7 @@ export function planFollowerSync(
             this.followerSettling = false
           }
         }
+        // …（seeked 其余处理略，完整见 group.ts:822–834）
 ```
 
 守卫状态为什么放在 `MediaGroup` 而不是状态机？因为 `MediaGroup` 本来就是唯一操作元素、也唯一知道“这笔 seek 是输运层自己下的”的地方；状态机只持有意图与离散状态（比如主时钟的 `seeking`、`pendingVariant`），不应该知道元素级 seek 生命周期这种细节。同时 `followerSettling` 是调试与监控用的健康度信号，不是 UI 必须消费的顶层状态，所以它进入快照的 `group.followerSettling`，而不是塞进顶层标志。follower 的错误同样按健康度处理：错误进入 `group.followerError`，清掉 follower 生命周期标志，不写顶层 `error`、不把 `status` 改成 error，音频主时钟继续播放；这条由不变量 `status-error-iff` 与 `follower-error-isolation` 守住。

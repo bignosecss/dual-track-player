@@ -54,6 +54,7 @@ apps/demo/
     App.tsx              # 中文工作台 UI：舞台、控件、调试面板、事件流、故障按钮
     main.tsx             # React 挂载
     demo-item.ts         # 完整版/剪辑版 PlayerItem（基于 BASE_URL 拼媒体 URL）
+    display.ts           # buffering 显示语义掩码（resolveBufferingDisplay）
     fault-injection.ts   # demo 层模拟卡顿注入器
     event-log.ts         # 事件行格式化、role 归因、容量上限 80
     format.ts            # 秒、带符号 drift、mm:ss 与时间戳格式化
@@ -70,7 +71,7 @@ apps/demo/
   tsconfig.json
 ```
 
-`pnpm test` 同时运行 `packages/player` 与 `apps/demo` 的 Vitest；demo 单测是纯 Node 测试，覆盖媒体 URL 映射、格式化、事件流格式化/容量上限与卡顿注入器的状态机。
+`pnpm test` 同时运行 `packages/player` 与 `apps/demo` 的 Vitest；demo 单测是纯 Node 测试，覆盖媒体 URL 映射、格式化、事件流格式化/容量上限、卡顿注入器的状态机与 buffering 显示语义掩码（`display.ts`，`resolveBufferingDisplay`）。
 
 ## 调试面板与指标
 
@@ -142,7 +143,7 @@ e2e 与验收依赖以下稳定的 `data-testid` / `data-value` 契约（数值�
 
 ## e2e
 
-`pnpm test:e2e` 先执行 `pnpm build:demo`，再由 `apps/demo/playwright.config.ts` 启动 `vite preview --port 4174 --strictPort`，用真实 Google Chrome（`channel: "chrome"`，headless）访问 `http://127.0.0.1:4174/dual-track-player/`。配置为 `workers: 1`、`retries: 0`、`forbidOnly: true`，不允许 skip；每个用例捕获 `pageerror`、console error、失败请求与 HTTP ≥ 400 并断言为空。用例的状态同步一律用 `expect.poll` / 定位器断言；仅保留少量命名常量的观察窗口（`SEEK_STORM_WINDOW_MS`、`FROZEN_SAMPLE_MS`、`SEEK_COUNT_WINDOW_MS`、`RECOVERY_GRACE_MS`），用于计数 seek 风暴、证明 ended 期间时间冻结与给错误续播留出暴露窗口。
+`pnpm test:e2e` 先执行 `pnpm build:demo`，再由 `apps/demo/playwright.config.ts` 启动 `vite preview --port 4174 --strictPort`，用真实 Google Chrome（`channel: "chrome"`，headless）访问 `http://127.0.0.1:4174/dual-track-player/`。配置为 `workers: 1`、`retries: 0`、`forbidOnly: true`（只拦截 `.only`）；spec 中不含 `skip` / `only` / `fixme`，每个用例捕获 `pageerror`、console error、失败请求与 HTTP ≥ 400 并断言为空。用例的状态同步一律用 `expect.poll` / 定位器断言；仅保留少量命名常量的观察窗口（`SEEK_STORM_WINDOW_MS`、`FROZEN_SAMPLE_MS`、`SEEK_COUNT_WINDOW_MS`、`RECOVERY_GRACE_MS`），用于计数 seek 风暴、证明 ended 期间时间冻结与给错误续播留出暴露窗口。
 
 用例位于 `apps/demo/e2e/demo.spec.ts`：
 
