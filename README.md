@@ -48,7 +48,7 @@ A framework-free headless player kernel for two-track playback — the complete 
 
 [《双轨播放：当完整音频是主时钟，视频怎么跟》](docs/articles/dual-track-playback.md)
 
-Why two renditions of one work share one player; why the problem is transport sync rather than A/V lip-sync; how a one-way state flow, master election and a single snapshot organize two media elements; the real `canplay` seek-loop incident and the settling guard that fixed it; and what property-based tests plus real-Chrome e2e actually verify — with the sanitized demo and the living architecture diagram as runnable evidence.
+One work ships two renditions through a single headless player. The edited rendition is a self-contained video; the complete rendition treats the full audio track as the sole master clock while a muted, looping video follows it through `masterTime % followerDuration`. This is transport-state sync, not A/V lip-sync. The article traces the one-way state flow, master election and single snapshot that organize both elements, then walks through the real `canplay` seek-storm incident and the settling guard that fixed it. Property-based tests pin the sync rules and 13 invariants, real-Chrome end-to-end tests cover the key flows, and the sanitized demo plus living isometric architecture diagram make it runnable evidence.
 
 ## 仓库结构
 
