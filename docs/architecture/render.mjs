@@ -70,7 +70,8 @@ async function main() {
   if (WIDTH % 2) throw new Error(`WIDTH must be even for H.264 yuv420p (got ${WIDTH})`);
   mkdirSync(OUT, { recursive: true });
   const svgPath = join(OUT, NAMES.svg);
-  writeFileSync(svgPath, `${svgForFrame(HOLD_TIME)}\n`);
+  // The drawing's SVG string ends with its own newline; keep exactly one at EOF.
+  writeFileSync(svgPath, `${svgForFrame(HOLD_TIME).replace(/\n+$/, "")}\n`);
   console.log(`svg   ${NAMES.svg} (${WIDTH}x${HEIGHT})`);
 
   const cdp = await launchChrome({ width: WIDTH, height: FRAME.height });

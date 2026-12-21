@@ -9,7 +9,7 @@
 
 ## Decision
 
-- `docs/architecture/` 交付一张 10 s 无缝循环的等距建筑图（living architecture diagram），按 `architecture-diagram` skill（composed on `isometric-technical-drawing`）落地：`isometric.mjs` 是上游投影内核的原样拷贝；`tokens.mjs`、`spec.mjs`、`cdp.mjs`、`build-page.mjs`、`render.mjs`、`check-page.mjs`、`measure-text.mjs`、`drawing.test.mjs` 的通用部分来自 skill 并保持契约（仅把 `drawing.test.mjs` 里一处多余的正则转义 `\[` 改为 `[` 以满足 oxlint，匹配行为不变；`build-page.mjs` 的页面模板把 `lang` 设为 `zh-CN` 并加入内联 SVG data-URI favicon，使中文页面不自带根域 `/favicon.ico` 404）。
+- `docs/architecture/` 交付一张 10 s 无缝循环的等距建筑图（living architecture diagram），按 `architecture-diagram` skill（composed on `isometric-technical-drawing`）落地：`isometric.mjs` 是上游投影内核的原样拷贝；`tokens.mjs`、`spec.mjs`、`cdp.mjs`、`build-page.mjs`、`render.mjs`、`check-page.mjs`、`measure-text.mjs`、`drawing.test.mjs` 的通用部分来自 skill 并保持契约（仅把 `drawing.test.mjs` 里一处多余的正则转义 `\[` 改为 `[` 以满足 oxlint，匹配行为不变；`build-page.mjs` 的页面模板把 `lang` 设为 `zh-CN` 并加入内联 SVG data-URI favicon，使中文页面不自带根域 `/favicon.ico` 404；`render.mjs` 写出 SVG 时把字符串自带的结尾换行归一化为恰好一个）。
 - 场景（`drawing.mjs`）沿 x 轴排布 8 个部件，每个都对应真实模块：`demo UI`（消费方界面，见 `apps/demo/README.md`）→ `react bindings`（`packages/player/src/react/`）→ `core · createPlayer`（`src/core/{player,machine,derive}.ts`）→ `MediaGroup`（`src/media/group.ts`）与 `planFollowerSync`（`src/media/follower-sync.ts`）→ `audio · master` 与 `video · follower`（`createDomAdapter` 接的 `<audio>` 与静音循环 `<video>`）→ `testing & boundary`（`src/testing/`、13 条 PBT 不变量、`INVARIANTS.md`、`scripts/check-boundary.mjs`）。前廊总线上的三枚 accent pip 讲完整条回路：command（demo → MediaGroup）、受守卫的 follower seek（planFollowerSync → video）、事件 / 快照回流（右端 U 形弯 → demo）。
 - 主题走 skill 默认：`TOKENS = BDESIGN_TOKENS`、`TOKENS_SOURCE = "bdesign"`。仓库没有自己的 DESIGN.md 或 token 表，因此不手改任何 hex，对比度与"顶面最亮"门禁由默认 token 自带。
 - 时间线（`T`，30 fps，`HOLD_TIME = 5.7`）：0–0.5 s idle（部件平躺在板上的槽里、零 accent）→ 0.5–3.0 s 按阅读顺序升起（0.3 s 错峰、0.4 s 升起，就位即用 0.3 s 点亮灯与数据细节）→ 2.2–5.3 s 三枚 pip 沿总线行进并停靠 → 4.2–5.1 s 四格验收灯依次点亮 → 5.4–7.7 s hold（导出静帧取此帧）→ 7.7–8.5 s 逆序复位（pip 立即消失，灯 0.3 s 熄灭、部件 0.4 s 沉回槽内，均 30 ms 错峰且顺序相反）→ 8.5–10.0 s 与第 0 帧逐字节一致。
@@ -31,7 +31,7 @@
 
 ## Verify
 
-- `node --test docs/architecture/drawing.test.mjs`：15 / 15 通过（8 条通用契约 + 7 条项目不变量，含 MP4 / GIF / 清单新鲜度检查）。
+- `node --test docs/architecture/drawing.test.mjs`：15 / 15 通过（8 条通用契约 + 7 条项目不变量，含 MP4 / GIF / 清单新鲜度检查）；CI 的 `checks` job 也运行该测试（node + ffmpeg）。
 - `node docs/architecture/build-page.mjs --check`：exit 0（`index.html` 自包含且与源码同步）。
 - `node docs/architecture/check-page.mjs`：真实 headless Chrome 19 项交互检查全部通过（播放、暂停冻结、Auto / Light / Dark、reduced motion 初始与运行期、恢复动画）。
 - `node docs/architecture/render.mjs`：产出 SVG、PNG @1x/@2x（light/dark）、MP4（light/dark）、GIF（light/dark）与 `exports/manifest.json`（`video: true`，`sourceHash` 与当前源码一致）。
