@@ -3,7 +3,8 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "业务无关的 headless 播放器内核（design）：单向状态流 + 主从媒体组同步。不含任何 UI/样式/文案，界面由消费方自写。",
+  "license": "MIT",
+  "description": "业务无关的 headless 播放器内核：单向状态流 + 主从媒体组同步，覆盖完整音频当主时钟、静音循环视频当从轨的双轨场景。不含任何 UI/样式/文案，界面由消费方自写。",
   "exports": {
     ".": "./src/index.ts",
     "./react": "./src/react/index.ts",
