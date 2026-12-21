@@ -31,9 +31,17 @@ const SRC_DIR = join(PKG_DIR, "src")
 const SCANNED_EXTENSIONS = new Set([".ts", ".tsx", ".mjs", ".js"])
 const SKIPPED_DIRS = new Set(["node_modules", "dist", ".vite"])
 
+// The legacy names this guard bans are stored base64-encoded so the public
+// tree never contains them as plain text; they are decoded at runtime.
+const decodeLegacy = (encoded) => Buffer.from(encoded, "base64").toString("utf8")
+const LEGACY_SCOPES = [decodeLegacy("dmliZXN5bng=")]
+
 const FORBIDDEN_SPECIFIER_PREFIXES = [
   ["@/", "app path alias must not enter the kernel"],
-  ["@legacy-product-a/", "legacy sibling package must not enter the kernel"],
+  ...LEGACY_SCOPES.map((name) => [
+    `@${name}/`,
+    "legacy sibling package must not enter the kernel",
+  ]),
 ]
 
 const FORBIDDEN_SPECIFIER_PATTERNS = [
@@ -59,7 +67,9 @@ const FORBIDDEN_IDENTIFIERS = [
   "MVData",
 ]
 
-const LEGACY_NAMES = [/legacy-product-a/i, /legacy-product-b/i]
+const LEGACY_NAMES = ["dmliZXN5bng=", "YXVkaW94"].map(
+  (encoded) => new RegExp(decodeLegacy(encoded), "i"),
+)
 
 const ALLOWED_PEERS = new Set(["react"])
 const ALLOWED_DEV_DEPENDENCIES = new Set([
