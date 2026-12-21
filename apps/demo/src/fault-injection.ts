@@ -1,0 +1,145 @@
+export type StallTarget = "audio" | "visual"
+
+export const DEFAULT_STALL_DURATION_MS = 1400
+
+export interface StallElement extends EventTarget {
+  readonly paused: boolean
+  readonly currentTime: number
+  readonly ownerDocument?: Document | null
+  pause(): void
+  play(): Promise<void>
+}
+
+export interface StallInjectorOptions {
+  durationMs?: number
+  resolveElement(target: StallTarget): StallElement | null
+  onStateChange?(target: StallTarget | null): void
+}
+
+export interface StallInjector {
+  start(target: StallTarget): boolean
+  cancel(): void
+  getActiveTarget(): StallTarget | null
+}
+
+interface PauseGuard {
+  target: EventTarget
+  listener: EventListener
+}
+
+interface ActiveStall {
+  target: StallTarget
+  element: StallElement
+  ownPausedDescriptor: PropertyDescriptor | undefined
+  pauseGuards: PauseGuard[]
+  timer: ReturnType<typeof setTimeout> | null
+}
+
+function installPauseGuards(element: StallElement): PauseGuard[] {
+  const guards: PauseGuard[] = []
+  const listener: EventListener = (event) => {
+    if (event.target === element) event.stopPropagation()
+  }
+  guards.push({ target: element, listener })
+  const ownerDocument = element.ownerDocument ?? null
+  if (ownerDocument) {
+    guards.push({ target: ownerDocument, listener })
+  }
+  for (const guard of guards) {
+    guard.target.addEventListener("pause", guard.listener, true)
+  }
+  return guards
+}
+
+function removePauseGuards(guards: readonly PauseGuard[]): void {
+  for (const guard of guards) {
+    guard.target.removeEventListener("pause", guard.listener, true)
+  }
+}
+
+function restorePausedDescriptor(
+  element: StallElement,
+  descriptor: PropertyDescriptor | undefined,
+): void {
+  if (descriptor) {
+    Object.defineProperty(element, "paused", descriptor)
+  } else {
+    Reflect.deleteProperty(element, "paused")
+  }
+}
+
+function releaseStall(active: ActiveStall): void {
+  if (active.timer !== null) clearTimeout(active.timer)
+  removePauseGuards(active.pauseGuards)
+  restorePausedDescriptor(active.element, active.ownPausedDescriptor)
+}
+
+export function createStallInjector(options: StallInjectorOptions): StallInjector {
+  const durationMs = options.durationMs ?? DEFAULT_STALL_DURATION_MS
+  let active: ActiveStall | null = null
+
+  function recover(stall: ActiveStall): void {
+    if (active !== stall) return
+    active = null
+    if (stall.timer !== null) clearTimeout(stall.timer)
+    let playResult: Promise<void> | null = null
+    try {
+      playResult = stall.element.play()
+    } catch {
+      playResult = null
+    }
+    removePauseGuards(stall.pauseGuards)
+    restorePausedDescriptor(stall.element, stall.ownPausedDescriptor)
+    if (playResult) void playResult.catch(() => {})
+    options.onStateChange?.(null)
+  }
+
+  return {
+    start(target: StallTarget): boolean {
+      if (active) return false
+      const element = options.resolveElement(target)
+      if (!element || element.paused) return false
+
+      const ownPausedDescriptor = Object.getOwnPropertyDescriptor(element, "paused")
+      const pauseGuards = installPauseGuards(element)
+      Object.defineProperty(element, "paused", {
+        configurable: true,
+        enumerable: false,
+        get: () => false,
+      })
+
+      const stall: ActiveStall = {
+        target,
+        element,
+        ownPausedDescriptor,
+        pauseGuards,
+        timer: null,
+      }
+      active = stall
+      try {
+        element.pause()
+        element.dispatchEvent(new Event("waiting"))
+      } catch {
+        active = null
+        releaseStall(stall)
+        return false
+      }
+
+      stall.timer = setTimeout(() => recover(stall), durationMs)
+      options.onStateChange?.(target)
+      return true
+    },
+
+    cancel(): void {
+      const stall = active
+      if (!stall) return
+      active = null
+      releaseStall(stall)
+      options.onStateChange?.(null)
+    },
+
+    getActiveTarget(): StallTarget | null {
+      return active?.target ?? null
+    },
+  }
+}

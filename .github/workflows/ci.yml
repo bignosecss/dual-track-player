@@ -28,5 +28,45 @@ jobs:
       - run: pnpm check:boundary
       - run: pnpm typecheck
       - run: pnpm test
+      - run: pnpm build:demo
       - name: Audit dependencies (fail on critical)
         run: pnpm audit --prod --audit-level critical
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Ensure Google Chrome is available
+        run: |
+          chrome_bin="$(command -v google-chrome || command -v google-chrome-stable || true)"
+          if [ -n "$chrome_bin" ]; then
+            "$chrome_bin" --version
+            exit 0
+          fi
+          sudo apt-get update
+          sudo apt-get install -y wget gnupg
+          wget -q -O - https://dl-ssl.google.com/linux/linux_signing_key.pub \
+            | sudo gpg --dearmor --yes -o /usr/share/keyrings/google-chrome.gpg
+          echo "deb [arch=amd64 signed-by=/usr/share/keyrings/google-chrome.gpg] http://dl.google.com/linux/chrome/deb/ stable main" \
+            | sudo tee /etc/apt/sources.list.d/google-chrome.list > /dev/null
+          sudo apt-get update
+          sudo apt-get install -y google-chrome-stable
+          google-chrome --version
+      - run: pnpm test:e2e
+      - name: Upload Playwright artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: demo-playwright-artifacts
+          path: |
+            apps/demo/playwright-report
+            apps/demo/test-results
+          if-no-files-found: ignore
+          retention-days: 7
