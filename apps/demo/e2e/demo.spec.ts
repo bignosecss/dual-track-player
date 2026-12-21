@@ -1,5 +1,13 @@
 import { expect, test, type Page } from "@playwright/test"
 
+// Deliberate observation windows (not synchronization): a seek storm or a spurious
+// resume would show up as events or motion during these bounded stretches. All
+// synchronization uses expect.poll / locator assertions instead.
+const SEEK_STORM_WINDOW_MS = 2500
+const FROZEN_SAMPLE_MS = 250
+const SEEK_COUNT_WINDOW_MS = 1200
+const RECOVERY_GRACE_MS = 250
+
 interface TrackSnapshot {
   src: string
   paused: boolean
@@ -134,7 +142,7 @@ test.describe("dual-track-player demo", () => {
     await openDemo(page)
     await resetSeekCounts(page)
     await startCompletePlayback(page)
-    await page.waitForTimeout(2500)
+    await page.waitForTimeout(SEEK_STORM_WINDOW_MS)
 
     const tracks = await readTracks(page)
     expect(tracks.audio).not.toBeNull()
@@ -204,7 +212,7 @@ test.describe("dual-track-player demo", () => {
       })
       .toBe(true)
     const endedFirst = await readTracks(page)
-    await page.waitForTimeout(250)
+    await page.waitForTimeout(FROZEN_SAMPLE_MS)
     const endedSecond = await readTracks(page)
     expect(
       Math.abs((endedSecond.audio?.currentTime ?? 0) - (endedFirst.audio?.currentTime ?? 0)),
@@ -235,7 +243,7 @@ test.describe("dual-track-player demo", () => {
     expect(
       Math.abs((resumed.video?.currentTime ?? 0) - expectedLoop),
     ).toBeLessThanOrEqual(0.4)
-    await page.waitForTimeout(1200)
+    await page.waitForTimeout(SEEK_COUNT_WINDOW_MS)
     await expect(page.getByTestId("metric-status")).toHaveAttribute("data-value", "playing")
     expect((await readSeekCounts(page)).video).toBeLessThanOrEqual(2)
 
@@ -267,7 +275,6 @@ test.describe("dual-track-player demo", () => {
     const errors = trackErrors(page)
     await openDemo(page)
     await startCompletePlayback(page)
-    await page.waitForTimeout(1200)
     await waitForSettledDrift(page)
     await resetSeekCounts(page)
 
@@ -282,11 +289,10 @@ test.describe("dual-track-player demo", () => {
     await expect(page.getByTestId("metric-status")).toHaveAttribute("data-value", "playing")
 
     const frozenFirst = await readTracks(page)
-    await page.waitForTimeout(280)
+    await expect
+      .poll(async () => (await readTracks(page)).audio?.currentTime ?? 0, { timeout: 2000 })
+      .toBeGreaterThan((frozenFirst.audio?.currentTime ?? 0) + 0.25)
     const frozenSecond = await readTracks(page)
-    expect(
-      (frozenSecond.audio?.currentTime ?? 0) - (frozenFirst.audio?.currentTime ?? 0),
-    ).toBeGreaterThan(0.15)
     expect(
       Math.abs((frozenSecond.video?.currentTime ?? 0) - (frozenFirst.video?.currentTime ?? 0)),
     ).toBeLessThanOrEqual(0.05)
@@ -330,7 +336,6 @@ test.describe("dual-track-player demo", () => {
     const errors = trackErrors(page)
     await openDemo(page)
     await startCompletePlayback(page)
-    await page.waitForTimeout(1200)
     await waitForSettledDrift(page)
     await resetSeekCounts(page)
 
@@ -342,14 +347,13 @@ test.describe("dual-track-player demo", () => {
     await expect(page.getByTestId("metric-status")).toHaveAttribute("data-value", "playing")
 
     const frozenFirst = await readTracks(page)
-    await page.waitForTimeout(300)
+    await expect
+      .poll(async () => (await readTracks(page)).video?.currentTime ?? 0, { timeout: 2000 })
+      .toBeGreaterThan((frozenFirst.video?.currentTime ?? 0) + 0.25)
     const frozenSecond = await readTracks(page)
     expect(
       Math.abs((frozenSecond.audio?.currentTime ?? 0) - (frozenFirst.audio?.currentTime ?? 0)),
     ).toBeLessThanOrEqual(0.05)
-    expect(
-      (frozenSecond.video?.currentTime ?? 0) - (frozenFirst.video?.currentTime ?? 0),
-    ).toBeGreaterThan(0.15)
     await expect
       .poll(async () => Math.abs(await signedMetric(page, "metric-drift")), { timeout: 2000 })
       .toBeGreaterThanOrEqual(0.25)
@@ -383,7 +387,6 @@ test.describe("dual-track-player demo", () => {
     const errors = trackErrors(page)
     await openDemo(page)
     await startCompletePlayback(page)
-    await page.waitForTimeout(1000)
 
     await page.getByTestId("btn-variant-edited").click()
     await expect(page.getByTestId("metric-variant")).toHaveAttribute("data-value", "edited")
@@ -498,12 +501,18 @@ test.describe("dual-track-player demo", () => {
 
     await page.keyboard.press("Space")
     await expect(page.getByTestId("metric-status")).toHaveAttribute("data-value", "playing")
-    await page.waitForTimeout(400)
+    const firstRunStart = (await readTracks(page)).audio?.currentTime ?? 0
+    await expect
+      .poll(async () => (await readTracks(page)).audio?.currentTime ?? 0, { timeout: 3000 })
+      .toBeGreaterThan(firstRunStart + 0.15)
     await page.keyboard.press("Space")
     await expect(page.getByTestId("metric-status")).toHaveAttribute("data-value", "paused")
     await page.keyboard.press("Enter")
     await expect(page.getByTestId("metric-status")).toHaveAttribute("data-value", "playing")
-    await page.waitForTimeout(400)
+    const secondRunStart = (await readTracks(page)).audio?.currentTime ?? 0
+    await expect
+      .poll(async () => (await readTracks(page)).audio?.currentTime ?? 0, { timeout: 3000 })
+      .toBeGreaterThan(secondRunStart + 0.15)
     await page.keyboard.press("Enter")
     await expect(page.getByTestId("metric-status")).toHaveAttribute("data-value", "paused")
 
@@ -521,7 +530,6 @@ test.describe("dual-track-player demo", () => {
     const errors = trackErrors(page)
     await openDemo(page)
     await startCompletePlayback(page)
-    await page.waitForTimeout(800)
     await waitForSettledDrift(page)
 
     // The one-pair guarantee is about kernel transport events (the stream),
@@ -579,9 +587,10 @@ test.describe("dual-track-player demo", () => {
     const pausedTracks = await readTracks(page)
     expect(pausedTracks.audio?.paused).toBe(true)
 
-    // Synchronize on recovery completing (overlay gone), then let any resume settle.
+    // Synchronize on recovery completing (overlay gone), then give a buggy resume
+    // a short grace window to show itself before asserting the paused state.
     await expect(page.getByText("正在模拟画面卡顿")).toBeHidden({ timeout: 5000 })
-    await page.waitForTimeout(250)
+    await page.waitForTimeout(RECOVERY_GRACE_MS)
     const afterRecovery = await readTracks(page)
     expect(afterRecovery.audio?.paused).toBe(true)
     expect(afterRecovery.video?.paused).toBe(true)
@@ -628,18 +637,20 @@ test.describe("dual-track-player demo", () => {
     await page.getByTestId("btn-play-toggle").click()
     await expect(page.getByTestId("metric-status")).toHaveAttribute("data-value", "paused")
     await expect(page.getByTestId("metric-buffering")).toHaveAttribute("data-value", "false")
+    await expect(page.getByTestId("metric-buffering-chip")).toBeVisible()
     // While the audio injection is active its `paused` getter is masked to false,
     // so only the follower can be observed as paused until recovery restores it.
     const pausedTracks = await readTracks(page)
     expect(pausedTracks.video?.paused).toBe(true)
 
     await expect(page.getByText("正在模拟声音卡顿")).toBeHidden({ timeout: 5000 })
-    await page.waitForTimeout(250)
+    await page.waitForTimeout(RECOVERY_GRACE_MS)
     const afterRecovery = await readTracks(page)
     expect(afterRecovery.audio?.paused).toBe(true)
     expect(afterRecovery.video?.paused).toBe(true)
     await expect(page.getByTestId("metric-status")).toHaveAttribute("data-value", "paused")
     await expect(page.getByTestId("metric-buffering")).toHaveAttribute("data-value", "false")
+    await expect(page.getByTestId("metric-buffering-chip")).toBeVisible()
 
     await page.getByTestId("btn-play-toggle").click()
     await expect(page.getByTestId("metric-status")).toHaveAttribute("data-value", "playing")
@@ -651,6 +662,7 @@ test.describe("dual-track-player demo", () => {
     expect(resumed.audio?.paused).toBe(false)
     expect(resumed.video?.paused).toBe(false)
     await expect(page.getByTestId("metric-buffering")).toHaveAttribute("data-value", "false")
+    await expect(page.getByTestId("metric-buffering-chip")).toHaveCount(0)
     expect(errors).toEqual([])
   })
 
@@ -658,7 +670,6 @@ test.describe("dual-track-player demo", () => {
     const errors = trackErrors(page)
     await openDemo(page)
     await startCompletePlayback(page)
-    await page.waitForTimeout(800)
     await waitForSettledDrift(page)
 
     const eventCount = (type: string) =>

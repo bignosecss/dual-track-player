@@ -807,6 +807,20 @@ a {
   font-weight: 500;
 }
 
+.metric-chip {
+  align-self: center;
+  padding: 1px 5px;
+  border: 1px solid rgba(255, 194, 122, 0.45);
+  border-radius: 999px;
+  color: var(--warning);
+  font-family: var(--font-sans);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
 .metric-hint {
   display: none;
   margin-top: 2px;

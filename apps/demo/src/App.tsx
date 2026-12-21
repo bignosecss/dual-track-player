@@ -40,6 +40,7 @@ import {
   formatSignedSeconds,
   formatTimestamp,
 } from "./format"
+import { resolveBufferingDisplay } from "./display"
 
 const REPOSITORY_URL = "https://github.com/bignosecss/dual-track-player"
 const ARTICLE_URL =
@@ -219,12 +220,9 @@ function DemoWorkspace() {
   const playLabel = isPlaying ? "暂停" : snapshot.status === "ended" ? "从头播放" : "播放"
   const stallDisabled =
     activeStall !== null || !isPlaying || snapshot.pendingVariant !== null
-  // Kernel boundary (the kernel is frozen): a master `waiting` followed by pause
-  // keeps `snapshot.buffering` true until the next playback. While paused the demo
-  // masks the flag; a pending variant switch keeps `status` frozen at `paused`, so
-  // only mask when no switch is pending (the switch has its own buffering signal).
-  const bufferingMasked = snapshot.status === "paused" && snapshot.pendingVariant === null
-  const displayBuffering = bufferingMasked ? false : snapshot.buffering
+  // Display layer over the frozen kernel: a paused transport masks a stale
+  // `buffering` bit (unless a variant switch is pending; see resolveBufferingDisplay).
+  const bufferingDisplay = resolveBufferingDisplay(snapshot)
   const driftTone = Math.abs(snapshot.group.drift) > 0.2 ? "warn" : "good"
 
   const handleSelectVariant = (id: string) => {
@@ -605,10 +603,23 @@ function DemoWorkspace() {
               <MetricCard
                 label="buffering"
                 testId="metric-buffering"
-                value={String(displayBuffering)}
-                tone={booleanTone(displayBuffering)}
-                display={<BooleanValue value={displayBuffering} />}
-                hint={bufferingMasked ? "暂停时按显示语义掩码" : "master 卡顿"}
+                value={String(bufferingDisplay.value)}
+                tone={booleanTone(bufferingDisplay.value)}
+                display={
+                  <>
+                    <BooleanValue value={bufferingDisplay.value} />
+                    {bufferingDisplay.masked ? (
+                      <span
+                        className="metric-chip"
+                        data-testid="metric-buffering-chip"
+                        title="内核 buffering 位在 paused 时保留；demo 按显示语义显示为 false，下次 playing 清零"
+                      >
+                        掩码
+                      </span>
+                    ) : null}
+                  </>
+                }
+                hint={bufferingDisplay.hint}
               />
               <MetricCard
                 label="followerBuffering"
