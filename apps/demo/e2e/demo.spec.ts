@@ -613,4 +613,86 @@ test.describe("dual-track-player demo", () => {
     expect(resumed.video?.paused).toBe(false)
     expect(errors).toEqual([])
   })
+
+  test("声音卡顿期间暂停：buffering 收口，恢复计时后保持暂停，再播放对齐", async ({
+    page,
+  }) => {
+    const errors = trackErrors(page)
+    await openDemo(page)
+    await startCompletePlayback(page)
+    await waitForSettledDrift(page)
+
+    await page.getByTestId("btn-stall-audio").click()
+    await expect(page.getByTestId("metric-buffering")).toHaveAttribute("data-value", "true")
+    await expect(page.getByText("正在模拟声音卡顿")).toBeVisible()
+    await page.getByTestId("btn-play-toggle").click()
+    await expect(page.getByTestId("metric-status")).toHaveAttribute("data-value", "paused")
+    await expect(page.getByTestId("metric-buffering")).toHaveAttribute("data-value", "false")
+    // While the audio injection is active its `paused` getter is masked to false,
+    // so only the follower can be observed as paused until recovery restores it.
+    const pausedTracks = await readTracks(page)
+    expect(pausedTracks.video?.paused).toBe(true)
+
+    await expect(page.getByText("正在模拟声音卡顿")).toBeHidden({ timeout: 5000 })
+    await page.waitForTimeout(250)
+    const afterRecovery = await readTracks(page)
+    expect(afterRecovery.audio?.paused).toBe(true)
+    expect(afterRecovery.video?.paused).toBe(true)
+    await expect(page.getByTestId("metric-status")).toHaveAttribute("data-value", "paused")
+    await expect(page.getByTestId("metric-buffering")).toHaveAttribute("data-value", "false")
+
+    await page.getByTestId("btn-play-toggle").click()
+    await expect(page.getByTestId("metric-status")).toHaveAttribute("data-value", "playing")
+    await expect
+      .poll(async () => (await readTracks(page)).video?.paused, { timeout: 3000 })
+      .toBe(false)
+    await waitForSettledDrift(page)
+    const resumed = await readTracks(page)
+    expect(resumed.audio?.paused).toBe(false)
+    expect(resumed.video?.paused).toBe(false)
+    await expect(page.getByTestId("metric-buffering")).toHaveAttribute("data-value", "false")
+    expect(errors).toEqual([])
+  })
+
+  test("指针在滑块外释放：仍然结束拖动，只产生一对 seeking/seeked", async ({ page }) => {
+    const errors = trackErrors(page)
+    await openDemo(page)
+    await startCompletePlayback(page)
+    await page.waitForTimeout(800)
+    await waitForSettledDrift(page)
+
+    const eventCount = (type: string) =>
+      page.locator(`[data-testid="event-row"][data-event-type="${type}"]`).count()
+    const beforeSeeking = await eventCount("seeking")
+    const beforeSeeked = await eventCount("seeked")
+
+    const slider = page.getByTestId("seek-slider")
+    const box = await slider.boundingBox()
+    expect(box).not.toBeNull()
+    if (!box) return
+    const y = box.y + box.height / 2
+    await page.mouse.move(box.x + box.width * 0.2, y)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width * 0.45, y, { steps: 6 })
+    // Release below the viewport (outside the slider and the page); the slider's
+    // pointer capture still delivers pointerup, ending the scrub with one seek.
+    await page.mouse.move(box.x + box.width * 0.45, box.y + box.height + 260, {
+      steps: 6,
+    })
+    await page.mouse.up()
+
+    await expect(page.getByTestId("metric-status")).toHaveAttribute("data-value", "playing")
+    await expect
+      .poll(async () => (await readTracks(page)).video?.paused, { timeout: 3000 })
+      .toBe(false)
+    await expect
+      .poll(async () => (await readTracks(page)).audio?.currentTime ?? 0, { timeout: 5000 })
+      .toBeGreaterThan(16)
+    await waitForSettledDrift(page)
+    const settled = await readTracks(page)
+    expect(settled.audio?.currentTime ?? 0).toBeLessThan(45)
+    expect((await eventCount("seeking")) - beforeSeeking).toBe(1)
+    expect((await eventCount("seeked")) - beforeSeeked).toBe(1)
+    expect(errors).toEqual([])
+  })
 })

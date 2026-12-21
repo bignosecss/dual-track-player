@@ -82,7 +82,7 @@ apps/demo/
 | `variant` | 已提交的变体 id：`complete` 或 `edited`；切换等待期间另显示「切换中」。 |
 | `master` / `follower` | 当前主从轨：`audio` / `visual`；无 follower 时为空串。 |
 | `drift` | follower 相对期望循环位置的有符号偏差（秒），按循环时长取最短环形距离。 |
-| `buffering` | master 正在缓冲；完整版表示声音卡顿，剪辑版表示单视频卡顿。 |
+| `buffering` | master 正在缓冲；完整版表示声音卡顿，剪辑版表示单视频卡顿。`status=paused` 时按显示语义掩码为 `false`（见「已知限制」）。 |
 | `followerBuffering` | follower 自己处于缓冲/卡顿（画面冻结、音频继续），与 `buffering` 正交。 |
 | `followerSettling` | 输运层刚给 follower 下过 seek 的守卫窗口（窗口内第一帧 `playing` 不被动对表）。 |
 | `followerReady` | 当前变体的 follower 轨是否已就绪。 |
@@ -105,13 +105,13 @@ apps/demo/
 - **画面卡（follower stall）**：在 `<video>` 上调用 `pause()` 制造真实冻结，同时用 capture 监听吞掉元素与 document 上随之而来的 `pause` 事件，并临时把该元素的 `paused` getter 固定为 `false`，随后派发 `waiting`。内核因此观察到与真实缓冲欠载一致的信号序列：`followerBuffering` 变 `true`、`drift` 随音频继续推进而增大、`status` 保持 `playing`。约 1.4s 后注入器调用 `play()` 并还原 getter 与监听；浏览器发出 `playing`，内核在恢复帧上按正常规则对表，把 `drift` 拉回阈值内。
 - **声音卡（master stall）**：对 `<audio>` 执行同一套操作，派发 `waiting` 使 `buffering` 变 `true`，但 `paused` 伪装为 `false` 且 `status` 保持 `playing`；follower 画面继续前进、`drift` 增大。恢复时 `play()` 触发 master 的 `playing`，内核重新对齐 follower。
 - 注入期间两个故障按钮禁用并显示「正在模拟…」提示，结束后自动恢复；重复点击不会叠加，且不会产生 seek 风暴；变体切换等待提交（`pendingVariant` 非空）期间故障按钮同样禁用。
-- **注入期间暂停**：恢复计时只在主时钟 `status` 仍为 `playing` 时调用 `play()`（`shouldResume`）；如果用户中途暂停（或离开 `playing`），恢复只还原 `paused` getter 与监听、不调用 `play()`，并补发一次元素 `pause` 事件（注入时那一笔被吞掉了），让画面/声音保持暂停且 `followerBuffering` 等健康度标志收口；下一次显式播放再由内核起播协议重新对齐。
+- **注入期间暂停（声音卡与画面卡都适用）**：恢复计时只在主时钟 `status` 仍为 `playing` 时调用 `play()`（`shouldResume`）；如果用户中途暂停（或离开 `playing`），恢复只还原 `paused` getter 与监听、不调用 `play()`，并补发一次元素 `pause` 事件（注入时那一笔被吞掉了），让画面/声音保持暂停且 `followerBuffering` 等健康度标志收口；下一次显式播放再由内核起播协议重新对齐。master 卡顿期间暂停时，内核快照的 `buffering` 位在恢复前仍是 `true`（冻结内核的既有边界），demo 在 `status=paused` 时按显示语义把指标掩码为 `false`，见「已知限制」。
 
 之所以模拟：e2e 需要稳定、可重复地制造「卡顿 → 恢复」事件序列与观测窗口，真实网络或解码抖动不可控；这套序列与浏览器真实缓冲欠载时内核看到的事件一致（`pause` 被抑制、`paused` 仍为 `false`、`waiting` → `playing`）。
 
 ## 进度条与拖动预览
 
-`seek-slider` 的指针拖动走内核的三段式实时预览协议：`pointerdown` 发 `scrubStart`，拖动期间每个 `input` 发 `scrubTo`（轻量落位、不发内核 seek 事件），`pointerup` 发 `scrubEnd`（一次正式 seek 并按拖动前意图恢复）；按下未改变位置、`pointercancel` 或失焦发 `scrubCancel`。键盘方向键与程序化 `change`（如 e2e 的 `.fill()`）没有指针会话，直接 `seek`。指针按下时调用 `setPointerCapture`，在窗口外释放也能收到 `pointerup`；滑块上的按键会先取消遗留的指针会话。一次拖动只产生一对内核 `seeking` / `seeked` 事件（e2e 第 7 条用例断言）。
+`seek-slider` 的指针拖动走内核的三段式实时预览协议：`pointerdown` 发 `scrubStart`，拖动期间每个 `input` 发 `scrubTo`（轻量落位、不发内核 seek 事件），`pointerup` 发 `scrubEnd`（一次正式 seek 并按拖动前意图恢复）；按下未改变位置、`pointercancel` 或失焦发 `scrubCancel`。键盘方向键与程序化 `change`（如 e2e 的 `.fill()`）没有指针会话，直接 `seek`。`pointercancel` 或失焦属于系统取消：即使已经移动过，也发 `scrubCancel`（不产生 seek 事件、恢复拖动前意图；元素停在最后一次 `scrubTo` 的预览位置，下一次显式 seek 才走正式协议）。指针按下时调用 `setPointerCapture`，在窗口外释放也能收到 `pointerup`；滑块上的按键会先取消遗留的指针会话。一次拖动只产生一对内核 `seeking` / `seeked` 事件（e2e 第 7、10 条用例断言）。
 
 ## testid 契约
 
@@ -153,12 +153,15 @@ e2e 与验收依赖以下稳定的 `data-testid` / `data-value` 契约（数值�
 6. 375×812 响应式与键盘：`scrollWidth <= innerWidth + 1`；所有按钮有可访问名称；Tab 可聚焦播放按钮且有明显 focus 轮廓；Space / Enter 切换播放与暂停。
 7. 拖动进度条走 scrub 三段式：真实指针从约 20% 拖到 50%，事件流只新增一对 `seeking` / `seeked`（`scrubTo` 不产生内核事件），位置落到目标区间，播放继续且两轨对齐。
 8. 画面卡顿期间暂停：注入中点击暂停，恢复计时结束（提示消失）后音频与视频都保持暂停、视频时间冻结、`status=paused`、`followerBuffering=false`、`followerSettling=false`；再点播放两轨一起恢复对齐。
+9. 声音卡顿期间暂停：注入中点击暂停，`metric-buffering` 立即按显示语义为 `false`、画面同步暂停；恢复计时结束后音频与视频保持暂停、`status=paused`、`buffering=false`；再点播放两轨恢复且 `buffering=false`。
+10. 指针在滑块外释放：把指针拖到滑块下方视口外再松开，`setPointerCapture` 仍送达 `pointerup`，事件流只新增一对 `seeking` / `seeked`，位置落到目标区间，播放继续且两轨对齐。
 
 需要单独运行已构建产物的 e2e 时用 `pnpm --filter demo test:e2e`（不会先 build）。HTML 报告输出到 `apps/demo/playwright-report`，失败时的 trace/screenshot 在 `apps/demo/test-results`；两者已被 `.gitignore` 忽略，CI 在失败时上传。
 
 ## 已知限制
 
 - 故障注入只在元素与事件层模拟缓冲欠载，不模拟真实网络抖动、解码错误或浏览器缓冲策略。
+- 内核（冻结，未改）的顶层 `buffering` 位在 master `waiting` 后收到 pause 时不会自行清零；demo 仅在 `status=paused` 时把指标掩码为 `false`，下一次播放的 `playing` 事件会清零原值。e2e 第 9 条覆盖声音卡顿中暂停。
 - settling 守卫的置位瞬间与抑制路径（输运层 seek 置位 `followerSettling`、慢 seek 的恢复帧跳过被动对表、`seeked` 立即释放）由内核单测 `packages/player/src/media/group.test.ts`、属性测试 `follower-sync.property.test.ts` 与不变量 `follower-seek-settling` 证明；真实 Chrome e2e 观测的是恢复后的稳定态（`followerSettling=false`、`drift` 收敛、恢复窗口 follower 的 seek 有界）。
 - 视觉轨是 8s 循环，`drift` 以最短环形距离表示；demo 不实现 `syncMode: "continuous"` 的 playbackRate 微调。
 - 素材重建依赖 macOS Swift/CoreText 与带 `libx264` / `aac` 的 ffmpeg；Linux 构建直接使用已入库的媒体产物。

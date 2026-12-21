@@ -219,6 +219,10 @@ function DemoWorkspace() {
   const playLabel = isPlaying ? "暂停" : snapshot.status === "ended" ? "从头播放" : "播放"
   const stallDisabled =
     activeStall !== null || !isPlaying || snapshot.pendingVariant !== null
+  // Kernel boundary (the kernel is frozen): a master `waiting` followed by pause
+  // keeps `snapshot.buffering` true until the next playback. While paused the demo
+  // masks the flag so the panel never advertises buffering on a paused transport.
+  const displayBuffering = snapshot.status === "paused" ? false : snapshot.buffering
   const driftTone = Math.abs(snapshot.group.drift) > 0.2 ? "warn" : "good"
 
   const handleSelectVariant = (id: string) => {
@@ -599,9 +603,9 @@ function DemoWorkspace() {
               <MetricCard
                 label="buffering"
                 testId="metric-buffering"
-                value={String(snapshot.buffering)}
-                tone={booleanTone(snapshot.buffering)}
-                display={<BooleanValue value={snapshot.buffering} />}
+                value={String(displayBuffering)}
+                tone={booleanTone(displayBuffering)}
+                display={<BooleanValue value={displayBuffering} />}
                 hint="master 卡顿"
               />
               <MetricCard
